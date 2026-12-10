@@ -18,6 +18,8 @@
 # Poi 1.26.10, per le CVE stdlib di crypto/tls, crypto/x509, net/http,
 # net/textproto e html/template: e` una patch che tocca crypto/tls, quindi
 # dopo il deploy va guardato il sync soci (vedi sotto).
+# Poi 1.26.11, per GO-2026-6859 (net/http): ClientHello verso cloud32.it
+# confrontato con 1.26.10, identico (cipher, estensioni, gruppi, sig_algs, ALPN).
 #
 # NON passare a Go 1.27 (e quindi a PocketBase 0.40, che lo richiede) senza
 # prima risolvere l'impronta TLS. Confrontato il ClientHello che lo scraper
@@ -38,7 +40,7 @@
 #   2. se h2 e` gia` escluso, il sospetto resta il fingerprint TLS del
 #      ClientHello, che cambia comunque fra versioni di Go. La strada e` utls,
 #      per imitare il ClientHello di un browser.
-FROM golang:1.26.10-alpine AS builder
+FROM golang:1.26.11-alpine AS builder
 
 RUN apk add --no-cache build-base
 

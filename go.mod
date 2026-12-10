@@ -8,7 +8,7 @@ module mensadb
 // Resta aperto il fingerprint del ClientHello TLS, che cambia comunque fra
 // versioni di Go: se il sync soci degrada dopo un bump, l'ordine di indagine
 // e' nel Dockerfile.
-go 1.26.10
+go 1.26.11
 
 require (
 	firebase.google.com/go/v4 v4.18.0
