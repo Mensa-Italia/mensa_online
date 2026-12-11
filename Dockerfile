@@ -20,6 +20,16 @@
 # dopo il deploy va guardato il sync soci (vedi sotto).
 # Poi 1.26.11, per GO-2026-6859 (net/http): ClientHello verso cloud32.it
 # confrontato con 1.26.10, identico (cipher, estensioni, gruppi, sig_algs, ALPN).
+# Poi 1.26.12, per GO-2026-7049/7051/7052 (net/http) e 7037/7039
+# (mime/multipart). ATTENZIONE: qui il ClientHello verso cloud32.it CAMBIA.
+# Cipher, estensioni, sig_algs e ALPN restano identici, ma l'ordine interno
+# delle curve si sposta: supported_groups passa da
+#   X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, X25519, P-256, P-384, P-521
+# a
+#   X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, P-384, P-521, X25519, P-256
+# e il secondo key_share da X25519 a P-384. CurvePreferences non lo corregge
+# (da Go 1.24 l'ordine della lista e` ignorato). JA4 non lo vede, JA3 si`:
+# prima del deploy passare dalla sonda (punto 1 sotto) dall'egress reale.
 #
 # NON passare a Go 1.27 (e quindi a PocketBase 0.40, che lo richiede) senza
 # prima risolvere l'impronta TLS. Confrontato il ClientHello che lo scraper
@@ -40,7 +50,7 @@
 #   2. se h2 e` gia` escluso, il sospetto resta il fingerprint TLS del
 #      ClientHello, che cambia comunque fra versioni di Go. La strada e` utls,
 #      per imitare il ClientHello di un browser.
-FROM golang:1.26.11-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 
 RUN apk add --no-cache build-base
 
