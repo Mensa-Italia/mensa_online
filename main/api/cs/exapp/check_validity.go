@@ -9,7 +9,6 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 func checkValidity(e *core.RequestEvent) error {
@@ -54,11 +53,23 @@ func checkValidity(e *core.RequestEvent) error {
 		return e.String(500, "Internal Server Error")
 	}
 
-	// Membership non attiva o scaduta: il membro non risulta valido
+	// L'unico segnale di validita` e` is_membership_active, che il sync
+	// notturno allinea al Registro soci di Area32 (vedi
+	// dbtools.RemoteRetrieveMembersFromArea32): chi ne esce, per tessera
+	// scaduta oltre il periodo di grazia o per sospensione/espulsione decisa
+	// dalla segreteria, passa a false e qui risulta 404.
+	//
+	// expire_membership NON si guarda, di proposito:
+	//   - nei 15 giorni di grazia dopo la scadenza il socio e` ancora nel
+	//     registro, quindi e` attivo anche se la data e` gia` passata;
+	//   - la data si aggiorna solo quando il socio fa login (il sync non la
+	//     tocca), quindi dopo un rinnovo resta quella vecchia finche' il socio
+	//     non rientra in app: un tetto "scadenza + 15 giorni" respingerebbe
+	//     soci rinnovati.
+	// Il sospeso con tessera ancora valida (integrity.Deactivated) ha comunque
+	// is_membership_active=false, quindi non c'e` modo di scambiarlo per uno
+	// in grazia.
 	if !user.GetBool("is_membership_active") {
-		return e.String(404, "Not Found")
-	}
-	if user.GetDateTime("expire_membership").Before(types.NowDateTime()) {
 		return e.String(404, "Not Found")
 	}
 
