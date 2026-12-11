@@ -8,7 +8,14 @@ module mensadb
 // Resta aperto il fingerprint del ClientHello TLS, che cambia comunque fra
 // versioni di Go: se il sync soci degrada dopo un bump, l'ordine di indagine
 // e' nel Dockerfile.
-go 1.26.11
+go 1.26.12
+
+// Go 1.26.12 mette P-384 e P-521 prima di X25519 e P-256 nei gruppi del
+// ClientHello e manda una key share P-384 al posto di X25519: impronta TLS
+// nuova verso cloud32.it. CurvePreferences non basta (l'ordine resta quello
+// di default), quindi si torna all'ordine di prima per tutto il binario.
+// Togliere solo dopo la sonda dall'egress di produzione (vedi Dockerfile).
+godebug tlsdemote256ecc=0
 
 require (
 	firebase.google.com/go/v4 v4.18.0
@@ -44,8 +51,8 @@ require (
 	github.com/zitadel/oidc/v3 v3.45.1
 	github.com/zitadel/zitadel-go/v3 v3.25.0
 	golang.org/x/image v0.45.0
-	golang.org/x/sync v0.24.0
-	golang.org/x/text v0.43.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/text v0.44.0
 	google.golang.org/api v0.278.0
 	google.golang.org/genai v1.40.0
 	google.golang.org/protobuf v1.36.11
@@ -177,10 +184,10 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0 // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
-	golang.org/x/crypto v0.58.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/appengine/v2 v2.0.6 // indirect
 	google.golang.org/genproto v0.0.0-20260319201613-d00831a3d3e7 // indirect

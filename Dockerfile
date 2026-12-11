@@ -20,6 +20,9 @@
 # dopo il deploy va guardato il sync soci (vedi sotto).
 # Poi 1.26.11, per GO-2026-6859 (net/http): ClientHello verso cloud32.it
 # confrontato con 1.26.10, identico (cipher, estensioni, gruppi, sig_algs, ALPN).
+# Poi 1.26.12, per GO-2026-7049/7051/7052 (net/http, x/net v0.64.0): qui il
+# ClientHello cambia (P-384 prima di X25519, key share P-384), quindi go.mod
+# ha godebug tlsdemote256ecc=0, che lo riporta identico a 1.26.11.
 #
 # NON passare a Go 1.27 (e quindi a PocketBase 0.40, che lo richiede) senza
 # prima risolvere l'impronta TLS. Confrontato il ClientHello che lo scraper
@@ -40,7 +43,7 @@
 #   2. se h2 e` gia` escluso, il sospetto resta il fingerprint TLS del
 #      ClientHello, che cambia comunque fra versioni di Go. La strada e` utls,
 #      per imitare il ClientHello di un browser.
-FROM golang:1.26.11-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 
 RUN apk add --no-cache build-base
 
