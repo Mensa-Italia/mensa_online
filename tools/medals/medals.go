@@ -44,6 +44,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,7 +67,30 @@ const (
 )
 
 //go:embed sql/view_medals.sql
-var medalsSQL string
+var medalsSQLRaw string
+
+// medalsSQL e' la query con ROME_TIME espansa, vedi expandRomeTime.
+var medalsSQL = expandRomeTime(medalsSQLRaw)
+
+// romeTimeRe trova ROME_TIME(colonna): l'argomento e' sempre un riferimento
+// a colonna, senza parentesi.
+var romeTimeRe = regexp.MustCompile(`ROME_TIME\(([^()]+)\)`)
+
+// expandRomeTime sostituisce ROME_TIME(col) con l'ora di Roma dell'istante
+// UTC col, come DATETIME. SQLite non conosce i fusi, quindi la regola
+// dell'ora legale UE e' scritta a mano: CEST (+2) dall'ultima domenica di
+// marzo all'ultima di ottobre, alle 01:00 UTC entrambe, CET (+1) il resto
+// dell'anno. Prima c'era un +2 fisso, e d'inverno ogni ora era avanti di
+// uno: Mattiniero (5-8) valeva 4-7, i giorni speciali scattavano alle 23.
+func expandRomeTime(q string) string {
+	return romeTimeRe.ReplaceAllStringFunc(q, func(m string) string {
+		c := strings.TrimSpace(romeTimeRe.FindStringSubmatch(m)[1])
+		y := "STRFTIME('%Y', " + c + ")"
+		return "DATETIME(" + c + ", CASE WHEN DATETIME(" + c + ") >= DATETIME(" + y + " || '-04-01', 'weekday 0', '-7 days', '+1 hour')" +
+			" AND DATETIME(" + c + ") < DATETIME(" + y + " || '-11-01', 'weekday 0', '-7 days', '+1 hour')" +
+			" THEN '+2 hours' ELSE '+1 hour' END)"
+	})
+}
 
 // Change e' un avanzamento: il socio ha preso la medaglia (From = TierNone)
 // o l'ha vista salire di livello.

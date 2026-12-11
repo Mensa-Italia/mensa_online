@@ -78,7 +78,7 @@ LEFT JOIN (
     SUM(JULIANDAY(x.created) - JULIANDAY(x.stamp_created) <= 1) AS stamps_first_day,
     SUM(JULIANDAY(x.created) - JULIANDAY(x.stamp_created) >= 182) AS stamps_late
   FROM (
-    SELECT su.user, su.created, DATETIME(su.created, '+2 hours') AS lt, st.created AS stamp_created
+    SELECT su.user, su.created, ROME_TIME(su.created) AS lt, st.created AS stamp_created
     FROM (SELECT su0.id, su0.stamp, su0.user, su0.created FROM stamp_users su0
     -- fuori il timbro di chi ha organizzato l'edizione piu' vicina nel tempo
     -- al timbro, le edizioni di altri, prima o dopo la sua, contano
@@ -154,7 +154,7 @@ LEFT JOIN (
 LEFT JOIN (
   SELECT user, MAX(n) AS max_same_day
   FROM (
-    SELECT user, DATE(DATETIME(created, '+2 hours')) AS day, COUNT(*) AS n
+    SELECT user, DATE(ROME_TIME(created)) AS day, COUNT(*) AS n
     FROM (SELECT su0.id, su0.stamp, su0.user, su0.created FROM stamp_users su0
     -- fuori il timbro di chi ha organizzato l'edizione piu' vicina nel tempo
     -- al timbro, le edizioni di altri, prima o dopo la sua, contano
@@ -235,8 +235,8 @@ LEFT JOIN (
       FROM (
         SELECT DISTINCT
           user,
-          CAST(STRFTIME('%Y', DATETIME(created, '+2 hours')) AS INTEGER) * 12
-            + CAST(STRFTIME('%m', DATETIME(created, '+2 hours')) AS INTEGER) AS m
+          CAST(STRFTIME('%Y', ROME_TIME(created)) AS INTEGER) * 12
+            + CAST(STRFTIME('%m', ROME_TIME(created)) AS INTEGER) AS m
         FROM (SELECT su0.id, su0.stamp, su0.user, su0.created FROM stamp_users su0
     -- fuori il timbro di chi ha organizzato l'edizione piu' vicina nel tempo
     -- al timbro, le edizioni di altri, prima o dopo la sua, contano
@@ -320,9 +320,9 @@ LEFT JOIN (
         -- l'anno della stagione (da ottobre si conta sull'anno dopo), cosi'
         -- autunno, inverno, primavera ed estate dello stesso campionato
         -- stanno insieme e le quattro stagioni si possono fare in una
-        CAST(STRFTIME('%Y', DATETIME(created, '+2 hours')) AS INTEGER)
-          + (CAST(STRFTIME('%m', DATETIME(created, '+2 hours')) AS INTEGER) >= 10) AS y,
-        CASE CAST(STRFTIME('%m', DATETIME(created, '+2 hours')) AS INTEGER)
+        CAST(STRFTIME('%Y', ROME_TIME(created)) AS INTEGER)
+          + (CAST(STRFTIME('%m', ROME_TIME(created)) AS INTEGER) >= 10) AS y,
+        CASE CAST(STRFTIME('%m', ROME_TIME(created)) AS INTEGER)
           WHEN 12 THEN 1 WHEN 1 THEN 1 WHEN 2 THEN 1
           WHEN 3 THEN 2 WHEN 4 THEN 2 WHEN 5 THEN 2
           WHEN 6 THEN 3 WHEN 7 THEN 3 WHEN 8 THEN 3
