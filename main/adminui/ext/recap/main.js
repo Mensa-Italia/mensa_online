@@ -145,7 +145,7 @@ function recapOnDetail(key, r) {
         case "card":
             return "con i timbri, le regioni, il profilo e il mese";
         case "invito":
-            return r.next_event ? "con il prossimo evento nella sua regione" : "senza prossimo evento nella sua regione";
+            return r.next_event ? "con il prossimo evento nella sua regione" : "senza eventi in calendario nella sua regione: rimanda agli eventi dell'app";
     }
     return "";
 }

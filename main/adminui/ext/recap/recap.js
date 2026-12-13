@@ -67,6 +67,9 @@
   const giorno = (s) => { const [y, m, d] = ymd(s); return GIORNI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; };
   const pl = (n, uno, molti) => (n === 1 ? uno : molti);
   const ty = (s) => s.replace(/'/g, '’'); // apostrofo tipografico
+  // "in Toscana", ma "nelle Marche" e "nel Lazio"
+  const PREP = { Marche: 'nelle', Lazio: 'nel' };
+  const inReg = (r, cap) => { const p = PREP[String(r).split('/')[0].trim()] || 'in'; return (cap ? p[0].toUpperCase() + p.slice(1) : p) + ' ' + esc(r); };
   const q = (s) => `«${esc(ty(String(s ?? '')))}»`;
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
   // accorcia un testo lungo all'ultima parola intera (nomi di eventi nelle righe)
@@ -497,7 +500,7 @@
         extra.sub = `Il più lontano da casa: ${q(short(d.far.event, 60))}, a ${d.far.km10} km.`;
         extra.subAt = t0 + 0.4;
       } else if (one) {
-        extra.sub = `Hai giocato in casa: tutto in ${esc(d.mapRegions[0])}.`;
+        extra.sub = `Hai giocato in casa: tutto ${inReg(d.mapRegions[0])}.`;
         extra.subAt = 1.6;
       }
       // piu` regioni ma senza il piu` lontano (niente casa): nessuna riga sotto
@@ -748,15 +751,17 @@
       const N = d.local.events, mine = d.n > 0;
       const cities = d.local.cities.filter((c) => c.lat != null && c.events > 0).map((c) => ({ ...c }));
       eyebrow(root, mine ? 'IL TUO GRUPPO LOCALE' : 'VICINO A TE'); A.add(root.lastChild, { at: 0.2, dy: 20 });
-      const head = M(root, `In ${esc(d.local.region)}`, { y: 306, s: 60 });
+      const head = M(root, inReg(d.local.region, true), { y: 306, s: 60 });
       fit(head.inner, XW, 36);
       A.add(head, { type: 'mask', at: 0.3 });
       const num = T(root, N > 0 ? '1' : '0', { y: 384, s: 300, f: 'b', cls: 'num' });
       A.add(num, { type: 'rise', at: 0.68, dy: 60 });
-      const evl = M(root, `${pl(N, 'evento', 'eventi')} nel ${YEAR}${mine ? '.' : ','}`, { y: 618, s: 84, f: 'b' });
+      // senza citta` (eventi senza posizione) niente "in 0 citta`": la frase finisce qui
+      const withCities = mine || d.local.cities.length > 0;
+      const evl = M(root, `${pl(N, 'evento', 'eventi')} nel ${YEAR}${withCities && !mine ? ',' : '.'}`, { y: 618, s: 84, f: 'b' });
       A.add(evl, { type: 'mask', at: 0.75 });
       const beat2 = 2.5;
-      if (!mine) {
+      if (!mine && withCities) {
         const nc = d.local.cities.length;
         A.add(M(root, `in <span class="acc">${nc}</span> ${pl(nc, 'città', 'città')}.`, { y: 716, s: 84, f: 'b' }), { type: 'mask', at: beat2 });
       }
@@ -860,7 +865,7 @@
         // il numero arriva agli eventi della regione anche se qualche evento non ha posizione
         const v = dots.length ? Math.max(N > 0 ? 1 : 0, Math.min(N, Math.round(N * count / dots.length))) : N;
         num.textContent = String(v);
-        evl.inner.textContent = `${pl(v, 'evento', 'eventi')} nel ${YEAR}${mine ? '.' : ','}`;
+        evl.inner.textContent = `${pl(v, 'evento', 'eventi')} nel ${YEAR}${withCities && !mine ? ',' : '.'}`;
       });
       if (mine) {
         const yy = box.y + box.h + 40;
@@ -1012,10 +1017,19 @@
         T(db, MESI_BREVI[m - 1], { x: 0, y: 172, w: 200, a: 'center', s: 30, ls: '0.2em' });
         T(card, 'Il prossimo vicino a te', { x: 270, y: 50, s: 30, c: C.brand });
         const ev = T(card, q(d.next.event), { x: 270, y: 98, s: 50, f: 'b', c: C.brand }); fit(ev, 600, 30);
-        const wh = T(card, `${giorno(d.next.date)} ${dataLunga(d.next.date)},<br>${esc(d.next.city)}${d.next.time ? `, ore ${d.next.time}` : ''}`, { x: 270, y: 172, s: 34, c: C.brand, lh: 1.3 });
+        // la citta` puo` mancare (evento senza posizione): allora solo l'ora
+        const where = [esc(d.next.city), d.next.time ? `ore ${d.next.time}` : ''].filter(Boolean).join(', ');
+        const wh = T(card, `${giorno(d.next.date)} ${dataLunga(d.next.date)}${where ? `,<br>${where}` : ''}`, { x: 270, y: 172, s: 34, c: C.brand, lh: 1.3 });
         fit(wh, 600, 24);
         A.add(card, { at: 1.4, dy: 50 });
-        const btn = div(root, 'btn', { left: '300px', top: '1500px', width: '480px', height: '104px', fontSize: '36px', background: '#fff', color: C.brand }, 'Apri l’evento');
+      } else {
+        // nessun evento in calendario nella sua regione: l'invito non resta
+        // monco, rimanda all'elenco degli eventi dell'app
+        const t = T(root, 'Nella tua regione non ci sono ancora eventi in calendario: nell’app trovi tutti gli altri, anche quelli nazionali.', { y: 1180, s: 42, w: XW, cls: 'wrap', lh: 1.3, c: C.lav });
+        A.add(t, { at: 1.4, dy: 40 });
+      }
+      {
+        const btn = div(root, 'btn', { left: '300px', top: '1500px', width: '480px', height: '104px', fontSize: '36px', background: '#fff', color: C.brand }, d.next ? 'Apri l’evento' : 'Guarda gli eventi');
         const halo = div(root, 'btn', { left: '300px', top: '1500px', width: '480px', height: '104px', border: `3px solid ${C.accent}` });
         A.add(btn, { at: 1.9, dy: 24 });
         A.add(halo, { type: 'none' });

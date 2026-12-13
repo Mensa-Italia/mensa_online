@@ -128,8 +128,9 @@ type Month struct {
 	// Best e' il mese con piu' timbri (1-12); a parita' il piu' recente.
 	Best         int `json:"best"`
 	ActiveMonths int `json:"active_months"`
-	// Timbri inseriti prima delle 4 e tra le 5 e le 8, ora di Roma. Chi
-	// disegna mostra la riga di curiosita' solo da 2 in su.
+	// Timbri inseriti prima delle 4 e dalle 5:00 alle 8:59, ora di Roma
+	// (le stesse fasce delle medaglie). Chi disegna mostra la riga di
+	// curiosita' solo da 2 in su.
 	NightStamps   int `json:"night_stamps"`
 	MorningStamps int `json:"morning_stamps"`
 }

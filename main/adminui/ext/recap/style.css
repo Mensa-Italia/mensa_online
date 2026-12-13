@@ -57,6 +57,8 @@
     display: flex;
     align-items: flex-start;
     gap: var(--spacing);
+    /* se accanto al lettore non c'e` posto per la scheda Dati, va sotto */
+    flex-wrap: wrap;
     &[hidden] {
         display: none;
     }
@@ -110,8 +112,8 @@
 }
 
 .mensa-recap-data-col {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 360px;
+    min-width: 360px;
 }
 
 @media (max-width: 1100px) {
@@ -121,6 +123,9 @@
     }
     .mensa-recap-stage-col {
         position: static;
+    }
+    .mensa-recap-data-col {
+        min-width: 0;
     }
     .mensa-recap-frame-box {
         height: auto;
@@ -265,6 +270,7 @@
 
 .mensa-recap-numbers {
     width: 100%;
+    table-layout: fixed;
     font-size: var(--smFontSize);
     th,
     td {
@@ -274,11 +280,11 @@
     }
     th {
         font-weight: normal;
+        width: 32%;
         color: var(--surfaceTxtHintColor);
-        white-space: nowrap;
     }
     th.group {
-        width: 1%;
+        width: 22%;
         font-weight: 600;
         color: var(--surfaceTxtColor);
     }

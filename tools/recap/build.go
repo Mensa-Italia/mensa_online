@@ -262,7 +262,9 @@ func (sh *shared) organizerOf(userID string) *Organizer {
 // Un evento e' della regione se lo e' il suo indirizzo o la sede che lo
 // organizza, come nella pagina "Gruppo locale" (tools/officestats): i
 // nazionali tenuti nella regione contano, quelli altrove no. Un evento
-// senza posizione conta solo per la sede e non finisce in nessuna citta'.
+// senza posizione, o tenuto fuori dall'Italia (una sede di confine che
+// organizza a Lugano), conta solo per la sede e non finisce in nessuna
+// citta': sulla sagoma della regione non avrebbe un posto.
 func (sh *shared) localGroupOf(region string, attended map[string]bool) *LocalGroup {
 	lg := &LocalGroup{Region: region, Cities: []CityEvents{}}
 	type acc struct {
@@ -280,7 +282,7 @@ func (sh *shared) localGroupOf(region string, attended map[string]bool) *LocalGr
 		if here {
 			lg.Attended++
 		}
-		if !e.hasPoint() {
+		if !e.hasPoint() || validState(e.State) == "" {
 			continue
 		}
 		name := cityOf(e.Address, e.State, e.Lat, e.Lon)
