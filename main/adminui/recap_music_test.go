@@ -47,7 +47,7 @@ func TestRecapMusicRoute(t *testing.T) {
 		}
 		// un MP3: tag ID3 in testa o subito un frame MPEG
 		b := res.Body.Bytes()
-		if !bytes.HasPrefix(b, []byte("ID3")) && !(b[0] == 0xff && b[1]&0xe0 == 0xe0) {
+		if !bytes.HasPrefix(b, []byte("ID3")) && (b[0] != 0xff || b[1]&0xe0 != 0xe0) {
 			t.Errorf("non sembra un MP3: % x", b[:4])
 		}
 		h := res.Header()
