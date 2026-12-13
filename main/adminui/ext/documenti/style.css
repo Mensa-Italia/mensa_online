@@ -1,0 +1,225 @@
+/* Pagina Documenti: usa le variabili CSS di PocketBase cosi` segue tema
+   chiaro/scuro e colore d'accento. */
+
+.page-mensa-documents .wrapper {
+    max-width: 1200px;
+}
+
+.mensa-docs-count {
+    margin-left: auto;
+    font-size: var(--smFontSize);
+    color: var(--surfaceTxtHintColor);
+}
+
+/* ---- elenco ---- */
+
+.mensa-docs-search {
+    display: flex;
+    align-items: center;
+    gap: var(--smSpacing);
+    margin-bottom: 10px;
+    > .field:first-child {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+    }
+    > .field:last-child {
+        flex-shrink: 0;
+        width: auto;
+    }
+}
+
+.mensa-docs-list .flex {
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.mensa-docs-table {
+    td {
+        vertical-align: top;
+    }
+    td.min-width {
+        white-space: nowrap;
+    }
+}
+
+.mensa-docs-row {
+    cursor: pointer;
+    outline: 0;
+    &:hover td,
+    &:focus-visible td {
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+.mensa-docs-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    a {
+        color: inherit;
+        text-decoration: none;
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+}
+
+.mensa-docs-desc {
+    max-width: 520px;
+    margin-top: 2px;
+}
+
+.mensa-docs-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+/* ---- caricamento ---- */
+
+.mensa-docs-upload {
+    max-width: 860px;
+}
+
+.mensa-docs-dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 150px;
+    padding: var(--baseSpacing);
+    text-align: center;
+    border: 2px dashed var(--surfaceAlt3Color);
+    border-radius: var(--lgBorderRadius);
+    background: var(--surfaceAlt1Color);
+    cursor: pointer;
+    outline: 0;
+    transition: border-color var(--animationSpeed), background var(--animationSpeed);
+    > i {
+        font-size: 2.2em;
+        color: var(--surfaceTxtHintColor);
+    }
+    &:hover,
+    &:focus-visible,
+    &.dragging {
+        border-color: var(--primaryColor, currentColor);
+        background: var(--surfaceAlt2Color);
+    }
+    &.has-file {
+        border-style: solid;
+    }
+}
+
+/* ---- scheda ---- */
+
+.mensa-docs-detail {
+    max-width: 960px;
+}
+
+.mensa-docs-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: var(--smSpacing);
+    h5 {
+        margin: 0;
+    }
+}
+
+.mensa-docs-section {
+    padding: var(--smSpacing);
+    margin-bottom: var(--smSpacing);
+    border: 1px solid var(--surfaceAlt2Color);
+    border-radius: var(--lgBorderRadius);
+}
+
+.mensa-docs-section-title {
+    margin: 0 0 10px;
+    font-size: var(--smFontSize);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--surfaceTxtHintColor);
+}
+
+.mensa-docs-file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    > i {
+        font-size: 1.6em;
+        color: var(--surfaceTxtHintColor);
+    }
+}
+
+.mensa-docs-file-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.mensa-docs-pipeline {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: var(--smSpacing);
+}
+
+.mensa-docs-step {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--smSpacing);
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+    > p {
+        margin: 0;
+    }
+}
+
+.mensa-docs-step-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    > i {
+        font-size: 1.2em;
+    }
+}
+
+.mensa-docs-resume {
+    summary {
+        cursor: pointer;
+        font-size: var(--smFontSize);
+        color: var(--surfaceTxtHintColor);
+    }
+}
+
+.mensa-docs-resume-text {
+    margin-top: 8px;
+    max-height: 320px;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: var(--smFontSize);
+    line-height: 1.5;
+}
+
+.mensa-docs-info {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px var(--smSpacing);
+    margin: 0 0 10px;
+    dt {
+        color: var(--surfaceTxtHintColor);
+    }
+    dd {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        word-break: break-all;
+    }
+}
