@@ -88,7 +88,9 @@ func Register(se *core.ServeEvent) {
 		return e.Next()
 	})
 
-	// i video del recap in coda o pronti muoiono con il server (recap_video.go)
+	// il lavoratore dei video del recap (recap_video.go): parte con il
+	// server, riprende i lavori rimasti in coda e si ferma alla chiusura
+	recapVideos.start(se.App)
 	se.App.OnTerminate().BindFunc(recapVideoTerminate)
 
 	g := se.Router.Group("/api/admin").Bind(apis.RequireSuperuserAuth())
