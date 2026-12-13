@@ -1,0 +1,64 @@
+/* Lettore del recap (pagina "Recap" della dashboard): gli stili del
+   prototipo approvato (recap2026/prototype/src/styles.css), palette e
+   caratteri del marchio Mensa. Vale solo dentro l'iframe del lettore. */
+@font-face { font-family: 'GothamBlack'; src: url('fonts/GothamBlack.ttf') format('truetype'); font-display: block; }
+@font-face { font-family: 'GothamMedium'; src: url('fonts/GothamMedium.ttf') format('truetype'); font-display: block; }
+
+:root {
+  --brand: #184295;   /* blu del marchio */
+  --bg: #2949A5;      /* blu di fondo del brand book */
+  --deep: #10307A;    /* blu scuro derivato */
+  --accent: #70D1F2;  /* azzurro d'accento */
+  --lav: #93A3D1;     /* lavanda, testo secondario su blu */
+  --paper: #F4F1EA;   /* tassello dei timbri */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #0B2257; overflow: hidden; }
+
+#stage {
+  position: relative; width: 1080px; height: 1920px; overflow: hidden;
+  background: var(--bg); transform-origin: 0 0;
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+}
+#bg, #ht, #slides, #chrome { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+#slides > .slide { position: absolute; inset: 0; display: none; }
+#slides > .slide > .inner { position: absolute; inset: 0; transform-origin: 50% 50%; }
+
+.t { position: absolute; white-space: nowrap; color: #fff; line-height: 1.12; will-change: transform, opacity; }
+.t.wrap { white-space: normal; text-wrap: balance; }
+.m { font-family: 'GothamMedium', sans-serif; font-weight: normal; }
+.b { font-family: 'GothamBlack', sans-serif; font-weight: normal; }
+.num { font-family: 'GothamBlack', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 0.86; }
+.caps { text-transform: uppercase; }
+.lav { color: var(--lav); }
+.acc { color: var(--accent); }
+.mask { position: absolute; overflow: hidden; padding: 0.12em 0 0.16em; margin-top: -0.12em; }
+.mask > .in { display: block; will-change: transform; }
+.abs { position: absolute; }
+.row { display: flex; align-items: baseline; }
+
+.eyebrow { position: absolute; left: 90px; font-family: 'GothamMedium'; font-size: 26px; letter-spacing: 0.3em; color: #fff; white-space: nowrap; }
+.eyebrow .lav { color: var(--lav); }
+.eyebrow .dash { position: absolute; left: 0; top: -26px; width: 44px; height: 5px; background: var(--accent); }
+
+.tile { position: absolute; background: var(--paper); border-radius: 22%; box-shadow: 0 14px 34px rgba(5, 18, 60, 0.35); }
+.tile > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+
+.pill { position: absolute; display: flex; align-items: center; gap: 18px; border: 3px solid var(--accent); border-radius: 999px;
+  font-family: 'GothamMedium'; color: #fff; white-space: nowrap; }
+.pill .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); flex: none; }
+
+.card { position: absolute; background: #fff; border-radius: 56px; box-shadow: 0 40px 90px rgba(3, 12, 45, 0.55); }
+.btn { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-family: 'GothamBlack'; white-space: nowrap; }
+
+#progress { position: absolute; left: 36px; right: 36px; top: 62px; height: 6px; display: flex; gap: 10px; }
+#progress > div { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.28); overflow: hidden; }
+#progress > div > i { display: block; height: 100%; width: 100%; background: #fff; transform-origin: 0 0; }
+
+/* lettore in tempo reale */
+body { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+#stage { position: absolute; left: 0; top: 0; cursor: pointer; }
+
+/* immagine vera del timbro sul tassello di carta: il bianco del fondo
+   dell'immagine prende il colore della carta, come inchiostro su carta */
+.stamp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; pointer-events: none; -webkit-user-drag: none; }
