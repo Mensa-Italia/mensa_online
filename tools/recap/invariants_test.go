@@ -209,7 +209,7 @@ func checkInvariants(r *Recap) error {
 	}
 
 	a := r.Association
-	if a.Attendances < a.Stamps || a.Regions > 20 || (a.Regions > 0) != (a.TopRegion != "") {
+	if a.Attendances < a.Stamps || a.Regions > 20 || (a.TopRegion != "" && a.Regions == 0) {
 		return fmt.Errorf("associazione incoerente: %+v", a)
 	}
 	return nil

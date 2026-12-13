@@ -77,7 +77,9 @@ type Point struct {
 	Lon float64 `json:"lon"`
 }
 
-// Stamp e' un timbro riscattato nell'anno. L'elenco e' in ordine di riscatto.
+// Stamp e' un timbro riscattato nell'anno. L'elenco e' in ordine di riscatto
+// e contiene solo i timbri di un evento: quelli liberi (celebrazioni,
+// riconoscimenti) non entrano nel recap, ne' nei suoi conteggi.
 type Stamp struct {
 	ID string `json:"id"`
 	// Image e' il path del file nell'API di PocketBase
@@ -86,13 +88,13 @@ type Stamp struct {
 	// Ink e' il colore del timbro: black, red, gold, blue. Se sul timbro
 	// manca vale red per gli eventi nazionali e black per gli altri.
 	Ink string `json:"ink"`
-	// Label e' cio' che il timbro celebra: il nome dell'evento, o la
-	// descrizione del timbro se non e' legato a un evento.
+	// Label e' cio' che il timbro celebra: il nome dell'evento (la
+	// descrizione del timbro solo se l'evento non ha nome).
 	Label string `json:"label"`
 	// RedeemedAt e' l'istante del riscatto in ora di Roma, "2006-01-02T15:04".
 	RedeemedAt string `json:"redeemed_at"`
-	// Dall'evento collegato; vuoti o nil per i timbri senza evento o senza
-	// posizione.
+	// Dall'evento collegato; City, Region e Position sono vuoti o nil se
+	// l'evento non ha una posizione.
 	EventID    string `json:"event_id"`
 	City       string `json:"city"`
 	Region     string `json:"region"` // regione vera dell'evento, senza accorpamenti
@@ -198,11 +200,15 @@ type CityEvents struct {
 
 // Association e' la slide "Il 2026 di Mensa Italia", uguale per tutti.
 type Association struct {
-	Events      int    `json:"events"`
-	Stamps      int    `json:"stamps"`      // timbri diversi riscattati
-	Attendances int    `json:"attendances"` // riscatti
-	Regions     int    `json:"regions"`     // regioni con almeno un evento
-	TopRegion   string `json:"top_region"`
+	Events      int `json:"events"`
+	Stamps      int `json:"stamps"`      // timbri di eventi diversi riscattati
+	Attendances int `json:"attendances"` // riscatti
+	Regions     int `json:"regions"`     // regioni con almeno un evento
+	// TopRegion e' la regione piu' attiva: la prima della classifica delle
+	// regioni (tools/leaderboard) ricalcolata sull'anno solare, con il nome
+	// che la classifica da` alla sede ("Basilicata e Puglia"). "" se
+	// nessuna regione ha punti.
+	TopRegion string `json:"top_region"`
 }
 
 // NextEvent e' il prossimo evento nella regione del socio.

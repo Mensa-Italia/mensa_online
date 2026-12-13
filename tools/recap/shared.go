@@ -2,13 +2,13 @@ package recap
 
 import (
 	"fmt"
-	"sort"
 	"sync"
 	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
+	"mensadb/tools/leaderboard"
 	"mensadb/tools/regionkey"
 )
 
@@ -113,30 +113,31 @@ func loadShared(app core.App, w window) (*shared, error) {
 	}
 	sh.population = newPopulation(members)
 	sh.association = associationOf(events, len(sh.stampUsers), len(redemptions))
+	// La regione piu' attiva e` la prima della classifica delle regioni,
+	// ricalcolata sull'anno solare invece che sulla stagione: lo stesso
+	// calcolo (partecipazione, comunita', nazionali ospitati), non un
+	// conteggio di eventi o di timbri. La classifica serve a quello.
+	ranking, err := leaderboard.RegionsBetween(app, params["start"].(string), params["end"].(string))
+	if err != nil {
+		return nil, err
+	}
+	if len(ranking) > 0 && ranking[0].Score > 0 {
+		sh.association.TopRegion = ranking[0].Region
+	}
 	return sh, nil
 }
 
-// associationOf: gli eventi dell'anno, i timbri diversi e i riscatti, le
-// regioni (vere, positions.state) con almeno un evento e quella con piu'
-// eventi; a parita' la prima in ordine alfabetico.
+// associationOf: gli eventi dell'anno, i timbri diversi e i riscatti, e le
+// regioni (vere, positions.state) con almeno un evento. La regione piu'
+// attiva la mette loadShared, dalla classifica delle regioni.
 func associationOf(events []eventRow, stamps, attendances int) Association {
 	a := Association{Events: len(events), Stamps: stamps, Attendances: attendances}
-	perRegion := map[string]int{}
+	regions := map[string]bool{}
 	for _, e := range events {
 		if s := validState(e.State); s != "" {
-			perRegion[s]++
+			regions[s] = true
 		}
 	}
-	names := make([]string, 0, len(perRegion))
-	for name := range perRegion {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if perRegion[name] > perRegion[a.TopRegion] {
-			a.TopRegion = name
-		}
-	}
-	a.Regions = len(perRegion)
+	a.Regions = len(regions)
 	return a
 }

@@ -186,7 +186,9 @@ func (s *seed) event(id, name, owner, position, office string, national bool, wh
 	s.t.Helper()
 	s.save("events", id, map[string]any{"name": name, "owner": owner, "position": position, "local_office": office,
 		"is_national": national, "when_start": when})
-	s.save("stamp", "s"+id, map[string]any{"description": "Timbro " + name, "event": id, "image": "s" + id + ".png"})
+	// La descrizione e` il nome dell'evento, come in produzione: la classifica
+	// delle regioni collega ancora timbri ed eventi per nome.
+	s.save("stamp", "s"+id, map[string]any{"description": name, "event": id, "image": "s" + id + ".png"})
 }
 
 func (s *seed) redeem(user, stamp string, at time.Time) {
@@ -227,10 +229,14 @@ func TestBuild(t *testing.T) {
 
 	t.Run("associazione", func(t *testing.T) {
 		r := mustBuild(t, app, "1004")
-		// 11 eventi nel 2026 (fuori Natale 2025 e gennaio 2027); 12 timbri
-		// diversi e 30 riscatti, senza 5366, l'utente vuoto, il doppio,
-		// quelli fuori dall'anno.
-		want := Association{Events: 11, Stamps: 12, Attendances: 30, Regions: 6, TopRegion: "Lombardia"}
+		// 11 eventi nel 2026 (fuori Natale 2025 e gennaio 2027); 10 timbri
+		// diversi e 25 riscatti, senza 5366, l'utente vuoto, il doppio,
+		// quelli fuori dall'anno e i due timbri senza evento (5 riscatti).
+		// La regione piu' attiva viene dalla classifica delle regioni: qui
+		// Lombardia e Puglia sono a pari punti, partecipazione ed eventi, e
+		// vale l'ordine del nome (il caso senza pari merito e` in
+		// TestTopRegionFromLeaderboard).
+		want := Association{Events: 11, Stamps: 10, Attendances: 25, Regions: 6, TopRegion: "Lombardia"}
 		if r.Association != want {
 			t.Errorf("associazione %+v, attesa %+v", r.Association, want)
 		}
@@ -248,7 +254,8 @@ func TestBuild(t *testing.T) {
 		if !slices.Equal(r.Slides, wantSlides) {
 			t.Errorf("slide %v", r.Slides)
 		}
-		wantIDs := []string{"seOld", "se1", "se2", "se3", "se8", "se4", "se5", "se6", "se7", "sFree"}
+		// "Ingresso nel consiglio" (sFree) non c'e`: non e` di un evento.
+		wantIDs := []string{"seOld", "se1", "se2", "se3", "se8", "se4", "se5", "se6", "se7"}
 		if !slices.Equal(stampIDs(r), wantIDs) {
 			t.Fatalf("timbri %v, attesi %v", stampIDs(r), wantIDs)
 		}
@@ -268,8 +275,10 @@ func TestBuild(t *testing.T) {
 		if s := r.Stamps[5]; s.City != "Aosta" || s.Region != "Valle d'Aosta" {
 			t.Errorf("evento senza indirizzo: %+v", s)
 		}
-		if s := r.Stamps[9]; s.EventID != "" || s.Label != "Ingresso nel consiglio" || s.Ink != "blue" || s.Position != nil || s.Image != "" {
-			t.Errorf("timbro libero: %+v", s)
+		for _, s := range r.Stamps {
+			if s.EventID == "" {
+				t.Errorf("timbro senza evento nel recap: %+v", s)
+			}
 		}
 
 		wantRegions := []string{"Lombardia", "Lazio", "Valle d'Aosta/Vallée d'Aoste", "Piemonte", "Basilicata", "Puglia"}
@@ -281,30 +290,32 @@ func TestBuild(t *testing.T) {
 			t.Errorf("piu' lontano: %+v", r.Map.Farthest)
 		}
 
-		want := &Month{Counts: [12]int{2, 0, 1, 0, 1, 1, 1, 0, 1, 1, 2, 0}, Best: 11, ActiveMonths: 8, NightStamps: 3, MorningStamps: 2}
+		// Senza il timbro libero di novembre il mese migliore e` gennaio.
+		want := &Month{Counts: [12]int{2, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0}, Best: 1, ActiveMonths: 8, NightStamps: 3, MorningStamps: 2}
 		if *r.Month != *want {
 			t.Errorf("mese %+v, atteso %+v", *r.Month, *want)
 		}
 		if p := r.Profile; p.Key != ProfileGlobetrotter || p.Value != 6 || !slices.Equal(p.Regions, wantRegions) {
 			t.Errorf("profilo %+v", p)
 		}
-		// Bruno, Carla, Elena, Franco, Gino, Ilaria, Jacopo, Olga; il piu'
-		// affollato e' l'aperitivo (4, a pari con il quiz e il timbro libero,
-		// ma preso prima).
-		if c := r.Company; c.Members != 8 || c.BusiestLabel != "Aperitivo" || c.BusiestPeople != 4 {
+		// Bruno, Carla, Franco, Gino, Ilaria, Jacopo, Olga (Elena ha solo il
+		// timbro libero, che non conta); il piu' affollato e' l'aperitivo
+		// (4, a pari con il quiz, ma preso prima).
+		if c := r.Company; c.Members != 7 || c.BusiestLabel != "Aperitivo" || c.BusiestPeople != 4 {
 			t.Errorf("compagnia %+v", c)
 		}
 		if r.Organizer != nil {
 			t.Errorf("non organizza: %+v", r.Organizer)
 		}
 		// Lombardia: aperitivo, cena, assemblea nazionale (a Milano), quiz
-		// (senza posizione, della sede). C'era a tre.
+		// (senza posizione, della sede). C'era a tre. Con 9 timbri di eventi
+		// (il decimo era quello libero) il gradino e` "tra il 5%".
 		lg := r.LocalGroup
 		wantCities := []CityEvents{
 			{City: "Milano", Position: Point{Lat: 45.4642, Lon: 9.19}, Events: 2, Attended: 1},
 			{City: "Bergamo", Position: Point{Lat: 45.6983, Lon: 9.6773}, Events: 1, Attended: 1},
 		}
-		if lg.Events != 4 || lg.Attended != 3 || lg.TopPercent != 3 || !slices.Equal(lg.Cities, wantCities) {
+		if lg.Events != 4 || lg.Attended != 3 || lg.TopPercent != 5 || !slices.Equal(lg.Cities, wantCities) {
 			t.Errorf("gruppo locale %+v", lg)
 		}
 		if n := r.NextEvent; n == nil || n.ID != "e9" || n.WhenStart != "2027-01-16T19:00" || n.City != "Milano" {
@@ -317,7 +328,10 @@ func TestBuild(t *testing.T) {
 		if r.Member.Region != "Piemonte" || r.Member.Home == nil || r.Member.Home.Lat != 45.737 {
 			t.Errorf("socio: %+v", r.Member)
 		}
-		if p := r.Profile; p.Key != ProfilePillar || p.Value != 3 || p.Total != 3 {
+		// Mesi (3) e quota in casa (3 su 3) battono entrambi due degli altri
+		// quattro soci: a pari punteggio vale l'ordine dei tratti, quindi
+		// presenza fissa prima di colonna del gruppo.
+		if p := r.Profile; p.Key != ProfileRegular || p.Value != 3 || p.Total != 12 {
 			t.Errorf("profilo %+v", p)
 		}
 		lg := r.LocalGroup
@@ -341,7 +355,9 @@ func TestBuild(t *testing.T) {
 		if lg.Region != "Puglia" || lg.Events != 2 || lg.Attended != 2 {
 			t.Errorf("gruppo locale %+v", lg)
 		}
-		if p := r.Profile; p.Key != ProfileGlobetrotter || p.Value != 3 {
+		// Un evento nazionale: nessuno degli altri quattro, tranne Anna, ne
+		// ha (3 battuti su 4), piu' che con le sue 3 regioni (2 su 4).
+		if p := r.Profile; p.Key != ProfileNational || p.Value != 1 {
 			t.Errorf("profilo %+v", p)
 		}
 		if r.NextEvent != nil {
@@ -375,17 +391,18 @@ func TestBuild(t *testing.T) {
 		}
 	})
 
-	t.Run("socia senza registro, timbro libero", func(t *testing.T) {
+	t.Run("socia senza registro, solo un timbro libero", func(t *testing.T) {
 		r := mustBuild(t, app, "1005")
 		if r.Member.Region != "" || r.Member.Home != nil || r.LocalGroup != nil || r.NextEvent != nil || r.Map != nil {
 			t.Errorf("senza registro: %+v", r)
 		}
-		if !slices.Equal(r.Slides, []string{SlideOpening, SlideStamps, SlideCompany, SlideAssociation, SlideCard}) {
-			t.Errorf("slide %v", r.Slides)
+		// Il suo unico timbro non e` di un evento: per il recap non ha
+		// timbri, quindi vede la versione di chi non ne ha.
+		if len(r.Stamps) != 0 || r.Company != nil {
+			t.Errorf("il timbro libero non conta: %+v, %+v", r.Stamps, r.Company)
 		}
-		// Il timbro libero l'hanno anche Anna, Franco e Jacopo.
-		if r.Company.Members != 3 || r.Company.BusiestPeople != 4 {
-			t.Errorf("compagnia %+v", r.Company)
+		if !slices.Equal(r.Slides, []string{SlideOpening, SlideAssociation, SlideInvite}) {
+			t.Errorf("slide %v", r.Slides)
 		}
 	})
 
@@ -400,8 +417,9 @@ func TestBuild(t *testing.T) {
 		if r.Map == nil || !slices.Equal(r.Map.Regions, []string{"Lazio"}) || r.Map.Farthest != nil {
 			t.Errorf("mappa: %+v", r.Map)
 		}
-		if p := r.Profile; p.Key != ProfileNational || p.Value != 1 {
-			t.Errorf("profilo %+v", p)
+		// Senza il timbro libero ne ha 2: niente mese e niente profilo.
+		if len(r.Stamps) != 2 || r.Profile != nil || r.Month != nil {
+			t.Errorf("due timbri: %+v, %+v, %+v", r.Stamps, r.Profile, r.Month)
 		}
 	})
 
@@ -442,8 +460,9 @@ func TestBuild(t *testing.T) {
 			ids = append(ids, id)
 		}
 		slices.Sort(ids)
-		// Jacopo (scaduto), Elena e Olga (meno di 3 timbri) restano fuori.
-		if want := []string{"1001", "1002", "1003", "1006", "1008", "1009"}; !slices.Equal(ids, want) {
+		// Jacopo (scaduto), Elena, Franco e Olga (meno di 3 timbri di
+		// eventi) restano fuori.
+		if want := []string{"1001", "1002", "1003", "1008", "1009"}; !slices.Equal(ids, want) {
 			t.Errorf("popolazione %v, attesa %v", ids, want)
 		}
 		if again, _ := sharedFor(app, 2026); again != sh {
