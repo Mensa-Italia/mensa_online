@@ -1,26 +1,8 @@
-// Estensione "mensa" della dashboard di PocketBase.
-//
-// PocketBase concatena questo file in /_/extensions.js dentro una
-// `async function` e lo carica come modulo prima di avviare il router: qui si
-// possono registrare route e voci di menu, ma non dopo.
-//
-// API sperimentali e non documentate (PocketBase >= 0.37): t.* (shablon),
-// store(), watch(), app.routes.*, app.store.*, app.components.*, app.pb.
+// Pagina "Timbri": crea, cerca e gestisce i timbri. Helper condivisi in
+// window.mensa (ext/common/main.js).
 
-const EXT_BASE = "/_/extensions/mensa";
-
-document.head.appendChild(t.link({ rel: "stylesheet", href: app.pb.buildURL(EXT_BASE + "/style.css") }));
-
-// voce "Timbri" nel menu in alto, prima di Settings
-{
-    const link = { href: "#/timbri", icon: "ri-qr-code-line", label: "Timbri" };
-    const idx = app.store.headerLinks.findIndex((l) => l.href == "#/settings");
-    if (idx >= 0) {
-        app.store.headerLinks.splice(idx, 0, link);
-    } else {
-        app.store.headerLinks.push(link);
-    }
-}
+mensa.loadCss("timbri");
+mensa.addHeaderLink({ href: "#/timbri", icon: "ri-qr-code-line", label: "Timbri", order: 10 });
 
 app.routes.superuserOnly("#/timbri", (route) => pageStamps(route));
 app.routes.superuserOnly("#/timbri/{id}", (route) => pageStamps(route));

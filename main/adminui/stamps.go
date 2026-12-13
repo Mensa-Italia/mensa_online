@@ -8,7 +8,16 @@ import (
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/router"
 )
+
+func init() {
+	addRoutes(func(g *router.RouterGroup[*core.RequestEvent]) {
+		g.POST("/stamps", createStamp)
+		g.GET("/stamps/{id}", getStamp)
+		g.POST("/stamps/{id}/regenerate", regenerateStamp)
+	})
+}
 
 const badInkMsg = "Colore non valido: usa black, red, gold o blue."
 
