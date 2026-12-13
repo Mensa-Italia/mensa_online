@@ -1,0 +1,15 @@
+/* Menu "Mensa" nell'header della dashboard (vedi common/main.js). */
+
+.mensa-menu-btn {
+    gap: 5px;
+    .ri-arrow-drop-down-line {
+        margin: 0 -5px 0 -3px;
+    }
+}
+
+.mensa-menu-dropdown {
+    min-width: 220px;
+    .dropdown-item.active {
+        font-weight: 600;
+    }
+}

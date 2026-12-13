@@ -11,34 +11,85 @@
 
 window.mensa = window.mensa || {};
 
-// Voci di menu delle pagine Mensa: tutte prima di Settings, in ordine di
-// `order` (piu` basso = piu` a sinistra).
+document.head.appendChild(t.link({
+    rel: "stylesheet",
+    href: app.pb.buildURL("/_/extensions/mensa-common/style.css"),
+}));
+
+// Menu "Mensa": un'unica voce nell'header della dashboard con una tendina
+// che elenca le pagine Mensa, in ordine di `order` (piu` basso = piu` in
+// alto). Le pagine lo usano cosi`:
 //
 //   mensa.addHeaderLink({ href: "#/utenti", icon: "ri-user-line", label: "Utenti", order: 20 })
-mensa.addHeaderLink = function({ href, icon, label, order = 100 }) {
-    const link = { href, icon, label, _mensaOrder: order };
-    const links = app.store.headerLinks;
+//
+// La voce viene aggiunta accanto alla navigazione principale quando l'header
+// viene montato (evento "mount:appHeader" della dashboard), quindi anche dopo
+// un logout/login.
+const mensaMenu = store({
+    items: [],
+    hash: window.location.hash,
+});
+window.addEventListener("hashchange", () => (mensaMenu.hash = window.location.hash));
 
-    // dopo l'ultima voce Mensa con order <= di questa, altrimenti prima della
-    // prima voce Mensa, altrimenti prima di Settings
-    let idx = -1;
-    for (let i = 0; i < links.length; i++) {
-        if (links[i]._mensaOrder !== undefined && links[i]._mensaOrder <= order) {
-            idx = i + 1;
-        }
-    }
-    if (idx < 0) {
-        idx = links.findIndex((l) => l._mensaOrder !== undefined);
-    }
-    if (idx < 0) {
-        idx = links.findIndex((l) => l.href == "#/settings");
-    }
-    if (idx < 0) {
-        links.push(link);
-    } else {
-        links.splice(idx, 0, link);
-    }
+mensa.addHeaderLink = function({ href, icon, label, order = 100 }) {
+    mensaMenu.items = [...mensaMenu.items, { href, icon, label, order }].sort((a, b) => a.order - b.order);
 };
+
+function isMenuItemActive(href) {
+    const h = mensaMenu.hash;
+    return h == href || h.startsWith(href + "/") || h.startsWith(href + "?");
+}
+
+function activeMenuItem() {
+    return mensaMenu.items.find((i) => isMenuItemActive(i.href));
+}
+
+function mensaMenuElements() {
+    const dropdownId = "mensa-menu-dropdown";
+    return [
+        t.button(
+            {
+                type: "button",
+                className: () => `header-link mensa-menu-btn ${activeMenuItem() ? "active" : ""}`,
+                "html-popovertarget": dropdownId,
+            },
+            t.i({ className: () => activeMenuItem()?.icon || "ri-apps-2-line", ariaHidden: true }),
+            t.span({ className: "txt" }, () => activeMenuItem()?.label || "Mensa"),
+            t.i({ className: "ri-arrow-drop-down-line", ariaHidden: true }),
+        ),
+        t.div(
+            {
+                id: dropdownId,
+                className: "dropdown left nowrap mensa-menu-dropdown",
+                popover: "auto",
+            },
+            () => mensaMenu.items.map((item) => {
+                return t.a(
+                    {
+                        href: item.href,
+                        className: () => `dropdown-item ${isMenuItemActive(item.href) ? "active" : ""}`,
+                        onclick: (e) => e.target.closest(".dropdown")?.hidePopover(),
+                    },
+                    t.i({ className: item.icon, ariaHidden: true }),
+                    t.span({ className: "txt" }, item.label),
+                );
+            }),
+        ),
+    ];
+}
+
+document.addEventListener("mount:appHeader", (e) => {
+    const header = e.detail;
+    if (!header || header.querySelector(".mensa-menu-btn")) {
+        return;
+    }
+    const nav = header.querySelector(".app-main-nav");
+    if (nav) {
+        nav.after(...mensaMenuElements());
+    } else {
+        header.append(...mensaMenuElements());
+    }
+});
 
 // Carica un file CSS di un'estensione: mensa.loadCss("utenti") carica
 // /_/extensions/mensa-utenti/style.css.
