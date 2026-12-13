@@ -1,0 +1,402 @@
+/* Pagina "Eventi": usa le variabili CSS di PocketBase cosi` segue tema
+   chiaro/scuro e colore d'accento. Classi con prefisso mensa-ev-. */
+
+/* .wrapper ha width fissa (--wrapperWidth) e max-width 100% */
+.page-mensa-events .wrapper.mensa-ev-wrapper {
+    width: 1400px;
+}
+
+.page-mensa-event .wrapper.mensa-ev-detail {
+    width: 1100px;
+}
+
+.mensa-ev-filters-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: var(--smSpacing);
+    > .mensa-ev-f-wide {
+        grid-column: span 2;
+        @media (max-width: 560px) {
+            grid-column: auto;
+        }
+    }
+}
+
+/* elenco ------------------------------------------------------------ */
+
+.mensa-ev-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 22px;
+}
+
+.mensa-ev-table-wrapper {
+    overflow-x: auto;
+}
+
+.mensa-ev-table {
+    min-width: 860px;
+    td {
+        vertical-align: top;
+    }
+    th.txt-right,
+    td.txt-right {
+        text-align: right;
+        white-space: nowrap;
+    }
+    th.sort-handle.txt-right {
+        padding-right: 40px;
+    }
+}
+
+.mensa-ev-row {
+    cursor: pointer;
+    &:hover > td {
+        background: var(--surfaceAlt1Color);
+    }
+    &.timing-past .mensa-ev-name {
+        color: var(--surfaceTxtColor);
+    }
+}
+
+.mensa-ev-col-date {
+    width: 1%;
+    white-space: nowrap;
+    > small {
+        display: block;
+    }
+}
+
+.mensa-ev-col-name {
+    min-width: 260px;
+}
+
+.mensa-ev-name {
+    font-weight: 600;
+    text-decoration: none;
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+.mensa-ev-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+    &:empty {
+        display: none;
+    }
+}
+
+.mensa-ev-col-place {
+    max-width: 240px;
+    > div,
+    > small {
+        display: block;
+        min-width: 0;
+    }
+}
+
+.mensa-ev-col-owner {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mensa-ev-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--smSpacing);
+}
+
+/* scheda ------------------------------------------------------------ */
+
+.mensa-ev-hero {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--spacing);
+    margin-top: var(--smSpacing);
+    &.has-image {
+        grid-template-columns: minmax(200px, 360px) 1fr;
+        @media (max-width: 760px) {
+            grid-template-columns: 1fr;
+        }
+    }
+}
+
+.mensa-ev-cover {
+    display: block;
+    img {
+        display: block;
+        width: 100%;
+        max-height: 320px;
+        object-fit: cover;
+        border-radius: var(--lgBorderRadius);
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+.mensa-ev-title {
+    margin: 0 0 8px;
+}
+
+.mensa-ev-info-row {
+    display: flex;
+    gap: 10px;
+    padding: 3px 0;
+    line-height: 1.4;
+}
+
+.mensa-ev-info-label {
+    flex-shrink: 0;
+    width: 110px;
+    color: var(--surfaceTxtHintColor);
+    font-size: var(--smFontSize);
+    padding-top: 1px;
+}
+
+.mensa-ev-info-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.mensa-ev-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--smSpacing);
+    margin: var(--spacing) 0;
+}
+
+.mensa-ev-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--smSpacing);
+    border-radius: var(--lgBorderRadius);
+    background: var(--surfaceAlt1Color);
+    > strong {
+        font-size: 1.6em;
+        line-height: 1.1;
+    }
+}
+
+.mensa-ev-section {
+    margin-top: var(--spacing);
+    padding-top: var(--smSpacing);
+    border-top: 1px solid var(--surfaceAlt2Color);
+}
+
+.mensa-ev-section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 var(--smSpacing);
+    > i {
+        color: var(--surfaceTxtHintColor);
+    }
+}
+
+.mensa-ev-description {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+}
+
+.mensa-ev-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--smSpacing);
+}
+
+.mensa-ev-link-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    input {
+        flex: 1;
+        min-width: 0;
+        font-family: var(--monospaceFontFamily, monospace);
+        font-size: var(--smFontSize);
+    }
+}
+
+.mensa-ev-reclink,
+.mensa-ev-extlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--smFontSize);
+    white-space: nowrap;
+}
+
+.mensa-ev-reclink {
+    color: var(--surfaceTxtHintColor);
+    &:hover {
+        color: var(--surfaceTxtColor);
+    }
+}
+
+.mensa-ev-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.mensa-ev-stamps {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: var(--smSpacing);
+}
+
+.mensa-ev-stamp {
+    display: flex;
+    gap: var(--smSpacing);
+    padding: var(--smSpacing);
+    border-radius: var(--lgBorderRadius);
+    background: var(--surfaceAlt1Color);
+    > img,
+    > .mensa-ev-stamp-noimg {
+        flex-shrink: 0;
+        width: 96px;
+        height: 96px;
+        object-fit: contain;
+        border-radius: var(--borderRadius);
+        background: #fff;
+    }
+    > .mensa-ev-stamp-noimg {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2em;
+        background: var(--surfaceAlt2Color);
+    }
+}
+
+.mensa-ev-stamp-body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.mensa-ev-empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--smSpacing);
+    > p {
+        margin: 0;
+    }
+}
+
+.mensa-ev-inline-search {
+    max-width: 360px;
+}
+
+.mensa-ev-subtable {
+    overflow-x: auto;
+    table {
+        min-width: 560px;
+    }
+    td,
+    th {
+        height: auto;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        vertical-align: top;
+    }
+}
+
+.mensa-ev-schedule-item {
+    margin-bottom: var(--smSpacing);
+    border: 1px solid var(--surfaceAlt2Color);
+    border-radius: var(--lgBorderRadius);
+    > summary {
+        cursor: pointer;
+        padding: 10px var(--smSpacing);
+        list-style: none;
+        &::-webkit-details-marker {
+            display: none;
+        }
+        &:hover {
+            background: var(--surfaceAlt1Color);
+            border-radius: var(--lgBorderRadius);
+        }
+    }
+    &[open] > summary {
+        border-bottom: 1px solid var(--surfaceAlt2Color);
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+}
+
+.mensa-ev-schedule-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.mensa-ev-schedule-body {
+    padding: var(--smSpacing);
+}
+
+.mensa-ev-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.mensa-ev-json {
+    > summary {
+        cursor: pointer;
+        font-size: var(--smFontSize);
+        color: var(--surfaceTxtHintColor);
+    }
+    > pre {
+        margin: 4px 0 0;
+        max-width: 320px;
+        max-height: 200px;
+        overflow: auto;
+        font-size: var(--smFontSize);
+        white-space: pre-wrap;
+    }
+}
+
+.mensa-ev-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--smSpacing);
+}
+
+.mensa-ev-card {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: var(--smSpacing);
+    border-radius: var(--lgBorderRadius);
+    background: var(--surfaceAlt1Color);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.mensa-ev-card-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: var(--smFontSize);
+    font-weight: 600;
+    color: var(--surfaceTxtHintColor);
+}
+
+.mensa-ev-plain-list {
+    margin: 0;
+    padding-left: 18px;
+}
