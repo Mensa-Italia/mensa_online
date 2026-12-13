@@ -1,0 +1,176 @@
+/* Pagina "App esterne": usa le variabili CSS di PocketBase cosi` segue tema
+   chiaro/scuro e colore d'accento. */
+
+.mensa-exapps-sidebar .nav-item {
+    gap: 8px;
+}
+
+.mensa-exapps-title {
+    margin: 0 0 var(--smSpacing);
+}
+
+.mensa-exapps-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.mensa-exapps-table {
+    td {
+        vertical-align: top;
+    }
+    th,
+    .label {
+        white-space: nowrap;
+    }
+    tr.mensa-exapps-row-open td:first-child {
+        box-shadow: inset 3px 0 0 var(--warningColor);
+    }
+}
+
+.mensa-exapps-app,
+.mensa-exapps-user {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+    text-decoration: none;
+    color: inherit;
+    &:hover .txt,
+    &:hover strong {
+        text-decoration: underline;
+    }
+}
+
+.mensa-exapps-perms,
+.mensa-exapps-counts {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.mensa-exapps-callback {
+    min-width: 200px;
+    max-width: 320px;
+    font-family: var(--monospaceFontFamily);
+    font-size: var(--smFontSize);
+    overflow-wrap: anywhere;
+}
+
+/* coda delle richieste aperte: in evidenza quando non e` vuota */
+.mensa-exapps-queue {
+    padding: var(--smSpacing);
+    border-radius: var(--lgBorderRadius);
+    border: 1px solid var(--surfaceAlt2Color);
+    background: var(--surfaceAlt1Color);
+    &.has-items {
+        border-color: var(--warningColor);
+        background: var(--surfaceWarningColor);
+    }
+    .mensa-exapps-table td,
+    .mensa-exapps-table th {
+        vertical-align: middle;
+    }
+}
+
+.mensa-exapps-queue-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: var(--smSpacing);
+    > i {
+        font-size: 1.3em;
+    }
+    h5 {
+        margin: 0;
+    }
+}
+
+.mensa-exapps-card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--smSpacing);
+    padding: var(--smSpacing);
+    border-radius: var(--lgBorderRadius);
+    background: var(--surfaceAlt1Color);
+    h4 {
+        margin: 0;
+    }
+}
+
+.mensa-exapps-icon {
+    flex-shrink: 0;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    border-radius: var(--borderRadius);
+    background: #fff;
+    &.placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2em;
+        color: var(--surfaceTxtHintColor);
+        background: var(--surfaceAlt2Color);
+    }
+}
+
+.mensa-exapps-history {
+    min-width: 260px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    li {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 8px;
+        padding: 0 0 6px 14px;
+        line-height: 1.3;
+        &::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 6px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--surfaceAlt5Color);
+        }
+        &:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            left: 3px;
+            top: 15px;
+            bottom: 0;
+            width: 1px;
+            background: var(--surfaceAlt3Color);
+        }
+        &:last-child {
+            padding-bottom: 0;
+        }
+    }
+    .step-approved::before,
+    .step-consumed::before {
+        background: var(--successColor);
+    }
+    .step-denied::before {
+        background: var(--dangerColor);
+    }
+    .step-expires::before {
+        background: var(--warningColor);
+    }
+}
+
+.mensa-exapps-confirm {
+    h6 {
+        margin-bottom: var(--smSpacing);
+    }
+    ul {
+        margin: 0;
+        padding-left: 18px;
+    }
+    li + li {
+        margin-top: 5px;
+    }
+}
