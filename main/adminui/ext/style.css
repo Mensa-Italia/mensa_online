@@ -1,0 +1,104 @@
+/* Estensione "mensa" della dashboard: usa le variabili CSS di PocketBase
+   cosi` segue tema chiaro/scuro e colore d'accento. */
+
+.page-mensa-stamps .wrapper {
+    max-width: 960px;
+}
+
+.mensa-stamp-item {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.mensa-events-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 360px;
+    overflow: auto;
+    border: 1px solid var(--surfaceAlt2Color);
+    border-radius: var(--borderRadius);
+}
+
+.mensa-event-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    padding: 8px var(--smSpacing);
+    text-align: left;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--surfaceAlt1Color);
+    color: inherit;
+    cursor: pointer;
+    &:last-child {
+        border-bottom: 0;
+    }
+    &:hover,
+    &:focus-visible {
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+.mensa-selected-event {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px var(--smSpacing);
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+    > i {
+        font-size: 1.4em;
+    }
+}
+
+.mensa-stamp-images {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--smSpacing);
+    figure {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: var(--smSpacing);
+        border-radius: var(--lgBorderRadius);
+        background: var(--surfaceAlt1Color);
+    }
+    img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1;
+        object-fit: contain;
+        border-radius: var(--borderRadius);
+        background: #fff;
+    }
+    figcaption {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: var(--smFontSize);
+        color: var(--surfaceTxtHintColor);
+    }
+}
+
+.mensa-stamp-links {
+    display: flex;
+    flex-direction: column;
+    gap: var(--smSpacing);
+}
+
+.mensa-link-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    input {
+        flex: 1;
+        min-width: 0;
+        font-family: var(--monospaceFontFamily, monospace);
+        font-size: var(--smFontSize);
+    }
+}

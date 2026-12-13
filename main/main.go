@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"mensadb/importers"
+	"mensadb/main/adminui"
 	"mensadb/main/api"
 	integrityapi "mensadb/main/api/integrity"
 	"mensadb/main/api/zitadelauth"
@@ -78,6 +79,7 @@ func main() {
 		e.Router.Bind(integrityapi.Middleware(integrityapi.Init(e.App)))
 		integrityapi.BindRealtime(e.App)
 		api.Load(e.Router.Group("/api"))
+		adminui.Register(e)
 		e.Router.GET("/ical/{hash}", RetrieveICAL)
 		e.Router.GET("/static/{path...}", apis.Static(os.DirFS("./pb_public"), false))
 		e.Router.GET("/force-stamp-gen/{id}", hooks.ForceStampGen)

@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"mensadb/tools/aitools"
 	"mensadb/tools/dbtools"
 	"mensadb/tools/qrtools"
+	"mensadb/tools/stamps"
 	"net/mail"
 
-	"github.com/google/uuid"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"github.com/pocketbase/pocketbase/tools/mailer"
 )
 
@@ -66,51 +64,19 @@ func createEventStamp(app core.App, record *core.Record) []byte {
 		return nil
 	}
 
-	stampCollection, err := app.FindCollectionByNameOrId("stamp")
-	if err != nil || stampCollection == nil {
-		app.Logger().Error("find collection stamp failed", "err", err)
-		return nil
-	}
-	newRecord := core.NewRecord(stampCollection)
-
-	// Generazione dell'immagine del timbro
-	geminiImage, err := aitools.GenerateStamp(record.GetString("name")+"\n\n\n"+record.GetString("description"), record.GetBool("is_national"))
+	created, err := stamps.Create(app,
+		record.GetString("name")+"\n\n\n"+record.GetString("description"),
+		record.GetString("name"),
+		record.GetBool("is_national"),
+	)
 	if err != nil {
-		// Log dell'errore nella generazione dello stamp
-		log.Printf("Errore nella generazione dello stamp: %v", err)
+		app.Logger().Error("creazione timbro evento fallita", "event", record.Id, "err", err)
 		return nil
 	}
-	fileImage, err := filesystem.NewFileFromBytes(geminiImage, "stamp.png")
-	if err != nil {
-		log.Printf("Errore nella creazione del file immagine: %v", err)
-		return nil
-	}
-	newRecord.Set("image", fileImage)
-	newRecord.Set("description", record.GetString("name"))
-
-	// Salvataggio del record del timbro
-	err = app.Save(newRecord)
-	if err != nil {
-		log.Printf("Errore nel salvataggio del record del timbro: %v", err)
-		return nil
-	}
-
-	stampSecretCollection, err := app.FindCollectionByNameOrId("stamp_secret")
-	if err != nil || stampSecretCollection == nil {
-		app.Logger().Error("find collection stamp_secret failed", "err", err)
-		return nil
-	}
-	newRecordSecret := core.NewRecord(stampSecretCollection)
-	newRecordSecret.Set("stamp", newRecord.Id)
-	newRecordSecret.Set("code", uuid.New().String())
-	err = app.Save(newRecordSecret)
-	if err != nil {
-		log.Printf("Errore nel salvataggio del record del timbro segreto: %v", err)
-		return nil
-	}
+	geminiImage := created.Image
 
 	// Generazione del QR code
-	qrc := fmt.Sprintf("https://svc.mensa.it/links/stamp/%s:::%s", newRecord.Id, newRecordSecret.GetString("code"))
+	qrc := stamps.RedeemURL(created.Stamp.Id, created.Code)
 	stampImage := qrtools.GenQrCode(qrc)
 
 	key := record.BaseFilesPath() + "/" + record.GetString("image")
