@@ -209,6 +209,10 @@ function recapPage(route) {
         isImagesLoading: false,
         imagesFailed: 0,
 
+        // video da scaricare (vedi recapVideoBox)
+        videoMusic: true,
+        video: recapVideoIdle(),
+
         // dal lettore
         loaded: null,
         playerError: "",
@@ -397,6 +401,140 @@ function recapPage(route) {
         }
     }
 
+    // ---- video
+    //
+    // Il video lo fa il server (main/adminui/recap_video.go), uno alla volta:
+    // la POST mette in coda e restituisce il lavoro, poi se ne chiede lo stato
+    // ogni secondo finche' e` pronto, e lo si scarica con il token del
+    // superuser (come le immagini dei timbri: un link semplice non lo porta).
+
+    const videoBase = fixture
+        ? "/recap-fixtures/" + encodeURIComponent(fixture) + "/video"
+        : "/recap/" + encodeURIComponent(memberId) + "/video";
+    let videoTimer = null;
+    let videoSeq = 0;
+
+    function videoStopPolling() {
+        clearTimeout(videoTimer);
+        videoTimer = null;
+    }
+
+    function videoApply(v) {
+        data.video = {
+            ...data.video,
+            job: v.id,
+            status: v.status,
+            position: v.position || 0,
+            done: v.done || 0,
+            total: v.total || 0,
+            percent: v.percent || 0,
+            error: v.error || "",
+            unavailable: !!v.unavailable,
+            fileName: v.file_name || "",
+            size: v.size || 0,
+        };
+    }
+
+    function videoFail(err, fallback) {
+        data.video = {
+            ...recapVideoIdle(),
+            status: "failed",
+            unavailable: err?.status == 503,
+            error: mensa.errMessage(err, fallback),
+        };
+    }
+
+    async function videoStart() {
+        if (!routeId || recapVideoBusy(data.video)) {
+            return;
+        }
+        const seq = ++videoSeq;
+        videoStopPolling();
+        data.video = { ...recapVideoIdle(), status: "starting" };
+        try {
+            const q = "?music=" + (data.videoMusic ? "1" : "0") + (fixture ? "" : "&year=" + RECAP_YEAR);
+            const v = await mensa.api(videoBase + q, { method: "POST" });
+            if (seq !== videoSeq) {
+                return;
+            }
+            videoApply(v);
+            videoPoll(seq);
+        } catch (err) {
+            if (seq === videoSeq) {
+                videoFail(err, "Il video non è partito.");
+            }
+        }
+    }
+
+    function videoPoll(seq) {
+        videoStopPolling();
+        if (data.video.status == "ready") {
+            videoDownload(seq);
+            return;
+        }
+        if (data.video.status != "queued" && data.video.status != "running") {
+            return;
+        }
+        videoTimer = setTimeout(async () => {
+            try {
+                const v = await mensa.api(videoBase + "/" + data.video.job);
+                if (seq !== videoSeq) {
+                    return;
+                }
+                videoApply(v);
+            } catch (err) {
+                if (seq === videoSeq) {
+                    videoFail(err, "Stato del video non disponibile.");
+                }
+                return;
+            }
+            videoPoll(seq);
+        }, 1000);
+    }
+
+    async function videoDownload(seq) {
+        const job = data.video.job;
+        data.video = { ...data.video, downloading: true };
+        try {
+            const res = await fetch(app.pb.buildURL("/api/admin" + videoBase + "/" + job + "/file"), {
+                headers: { Authorization: app.pb.authStore.token },
+            });
+            if (!res.ok) {
+                throw { status: res.status, message: res.status == 404 ? "Il video non c'è più: rigeneralo." : "Download non riuscito (" + res.status + ")." };
+            }
+            const url = URL.createObjectURL(await res.blob());
+            if (seq !== videoSeq) {
+                URL.revokeObjectURL(url);
+                return;
+            }
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = data.video.fileName || "recap.mp4";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            // il browser ha gia` preso il file: il blob si puo` lasciare
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            data.video = { ...data.video, downloading: false, downloaded: true };
+        } catch (err) {
+            if (seq === videoSeq) {
+                data.video = { ...data.video, downloading: false, error: err?.message || "Download non riuscito." };
+            }
+        }
+    }
+
+    async function videoCancel() {
+        const job = data.video.job;
+        if (!job) {
+            return;
+        }
+        try {
+            videoApply(await mensa.api(videoBase + "/" + job, { method: "DELETE" }));
+        } catch (err) {
+            app.toasts.error?.(mensa.errMessage(err, "Annullamento non riuscito."));
+        }
+    }
+
     if (!recapLastSearch.items.length && !recapLastSearch.done) {
         search();
     }
@@ -416,6 +554,13 @@ function recapPage(route) {
                 window.removeEventListener("message", onMessage);
                 window.removeEventListener("keydown", onKey);
                 revokeBlobs();
+                // uscendo dalla pagina il video non lo scarica piu` nessuno:
+                // lo si annulla, cosi` il server non lavora per niente
+                videoSeq++;
+                videoStopPolling();
+                if (recapVideoBusy(data.video) && data.video.job) {
+                    mensa.api(videoBase + "/" + data.video.job, { method: "DELETE" }).catch(() => {});
+                }
             },
         },
         recapSidebar(data, routeId, {
@@ -494,6 +639,7 @@ function recapPage(route) {
                         { className: "mensa-recap-stage-col" },
                         t.div({ className: "mensa-recap-frame-box" }, iframe),
                         recapControls(data, command),
+                        recapVideoBox(data, uid, { start: videoStart, cancel: videoCancel }),
                     ),
                     t.div({ className: "mensa-recap-data-col" }, () => data.recap ? recapDataCard(data, command, fixture) : null),
                 ),
@@ -727,6 +873,115 @@ function recapControls(data, command) {
                 return `${i + 1}/${l.slides.length} · ${s?.title || l.slides[i].key}`;
             },
         ),
+    );
+}
+
+// -------------------------------------------------------------------
+// Video da scaricare
+
+function recapVideoIdle() {
+    return {
+        job: "", status: "", position: 0, done: 0, total: 0, percent: 0,
+        error: "", unavailable: false, fileName: "", size: 0, downloading: false, downloaded: false,
+    };
+}
+
+// Un video e` in lavorazione: niente secondo clic.
+function recapVideoBusy(v) {
+    return v.status == "starting" || v.status == "queued" || v.status == "running" || v.downloading;
+}
+
+function recapVideoMB(bytes) {
+    return (bytes / 1024 / 1024).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " MB";
+}
+
+// Pulsante "Scarica video" con la spunta della musica, e sotto lo stato del
+// lavoro: in coda, avanzamento, errore, scaricato.
+function recapVideoBox(data, uid, handlers) {
+    const v = () => data.video;
+    return t.div(
+        { className: "mensa-recap-video" },
+        t.div(
+            { className: "mensa-recap-video-row" },
+            t.button(
+                {
+                    type: "button",
+                    className: "btn sm outline",
+                    disabled: () => recapVideoBusy(v()),
+                    onclick: () => handlers.start(),
+                },
+                t.i({ className: "ri-download-line", ariaHidden: true }),
+                t.span({ className: "txt" }, "Scarica video"),
+            ),
+            t.div(
+                { className: "field" },
+                t.input({
+                    id: uid + "videoMusic",
+                    type: "checkbox",
+                    checked: () => data.videoMusic,
+                    disabled: () => recapVideoBusy(v()),
+                    onchange: (e) => (data.videoMusic = e.target.checked),
+                }),
+                t.label({ htmlFor: uid + "videoMusic" }, "con musica"),
+            ),
+        ),
+        () => {
+            const x = v();
+            if (!x.status) {
+                return null;
+            }
+            if (x.status == "starting") {
+                return t.div({ className: "mensa-recap-video-status txt-hint" }, t.span({ className: "loader sm" }), " Preparo il video…");
+            }
+            if (x.status == "queued" || x.status == "running") {
+                const queued = x.status == "queued";
+                return t.div(
+                    { className: "mensa-recap-video-status" },
+                    t.div(
+                        { className: "mensa-recap-video-line" },
+                        t.span(
+                            { className: "txt-hint" },
+                            queued
+                                ? (x.position > 1 ? `In coda: ${x.position - 1} video prima di questo…` : "In coda: si parte appena finisce il video in corso…")
+                                : x.total ? `Genero il video: ${x.percent}% (${x.done}/${x.total} fotogrammi)` : "Avvio il render…",
+                        ),
+                        t.button(
+                            { type: "button", className: "btn xs transparent secondary", onclick: () => handlers.cancel() },
+                            t.span({ className: "txt" }, "Annulla"),
+                        ),
+                    ),
+                    t.div(
+                        { className: "mensa-recap-video-bar", role: "progressbar", ariaValueMin: 0, ariaValueMax: 100, ariaValueNow: queued ? 0 : x.percent },
+                        t.i({ style: `width: ${queued ? 0 : x.percent}%` }),
+                    ),
+                );
+            }
+            if (x.status == "ready") {
+                if (x.downloading) {
+                    return t.div({ className: "mensa-recap-video-status txt-hint" }, t.span({ className: "loader sm" }), " Scarico il video…");
+                }
+                if (x.error) {
+                    return t.div({ className: "alert danger mensa-recap-video-status" }, t.p(null, x.error));
+                }
+                return t.div(
+                    { className: "mensa-recap-video-status txt-hint" },
+                    t.i({ className: "ri-checkbox-circle-line txt-success", ariaHidden: true }),
+                    ` Scaricato: ${x.fileName} (${recapVideoMB(x.size)})`,
+                );
+            }
+            if (x.status == "cancelled") {
+                return t.div({ className: "mensa-recap-video-status txt-hint" }, "Video annullato.");
+            }
+            // failed
+            if (x.unavailable) {
+                return t.div(
+                    { className: "alert warning mensa-recap-video-status" },
+                    t.p(null, t.strong(null, "Su questo server non si possono generare video.")),
+                    t.p({ className: "txt-sm" }, "Mancano Chromium o ffmpeg. Il lettore e la scheda Dati funzionano lo stesso."),
+                );
+            }
+            return t.div({ className: "alert danger mensa-recap-video-status" }, t.p(null, x.error || "Generazione del video non riuscita."));
+        },
     );
 }
 

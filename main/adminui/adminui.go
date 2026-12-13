@@ -88,6 +88,9 @@ func Register(se *core.ServeEvent) {
 		return e.Next()
 	})
 
+	// i video del recap in coda o pronti muoiono con il server (recap_video.go)
+	se.App.OnTerminate().BindFunc(recapVideoTerminate)
+
 	g := se.Router.Group("/api/admin").Bind(apis.RequireSuperuserAuth())
 	for _, register := range routeRegistrars {
 		register(g)

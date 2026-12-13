@@ -118,6 +118,56 @@
     min-height: 1.4em;
 }
 
+/* video da scaricare, sotto i comandi del lettore */
+
+.mensa-recap-video {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 420px;
+}
+
+.mensa-recap-video-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.mensa-recap-video-status {
+    width: 100%;
+    font-size: var(--smFontSize);
+    text-align: center;
+    &.alert {
+        text-align: left;
+        margin: 0;
+    }
+}
+
+.mensa-recap-video-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.mensa-recap-video-bar {
+    height: 6px;
+    margin-top: 4px;
+    border-radius: 3px;
+    background: var(--surfaceAlt2Color);
+    overflow: hidden;
+    > i {
+        display: block;
+        height: 100%;
+        background: var(--accentColor);
+        transition: width 0.4s;
+    }
+}
+
 .mensa-recap-data-col {
     flex: 1 1 360px;
     min-width: 360px;

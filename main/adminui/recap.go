@@ -3,15 +3,12 @@ package adminui
 import (
 	"errors"
 	"net/http"
-	"path"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"mensadb/tools/recap"
 
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/list"
 	"github.com/pocketbase/pocketbase/tools/router"
 )
 
@@ -40,10 +37,9 @@ const (
 	recapMaxYear = 2100
 )
 
-// recapImageThumb e` la miniatura chiesta per le immagini dei timbri: nel
-// lettore un tassello e` al massimo 320 px su 1080, quindi poco piu` di 250
-// px sullo schermo della dashboard. Si usa solo se il campo la dichiara.
-const recapImageThumb = "0x250"
+// recapImageThumb e` la miniatura chiesta per le immagini dei timbri (vedi
+// recap.ImageThumb, condivisa con il video).
+const recapImageThumb = recap.ImageThumb
 
 // recapBuild e` recap.Build; i test la sostituiscono per provare ogni
 // risposta senza dipendere dal calcolo vero.
@@ -54,32 +50,49 @@ func recapGet(e *core.RequestEvent) error {
 	if !usersIDRe.MatchString(id) {
 		return e.BadRequestError("Numero di socio non valido.", nil)
 	}
-
-	year := recapDefaultYear
-	if s := strings.TrimSpace(e.Request.URL.Query().Get("year")); s != "" {
-		y, err := strconv.Atoi(s)
-		if err != nil || y < recapMinYear || y > recapMaxYear {
-			return e.BadRequestError("Anno non valido.", nil)
-		}
-		year = y
+	year, err := recapParseYear(e, e.Request.URL.Query().Get("year"))
+	if err != nil {
+		return err
 	}
+	rec, err := recapLoad(e, id, year)
+	if err != nil {
+		return err
+	}
+	return e.JSON(http.StatusOK, rec)
+}
 
+// recapParseYear legge l'anno del recap: recapDefaultYear se manca.
+func recapParseYear(e *core.RequestEvent, s string) (int, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return recapDefaultYear, nil
+	}
+	y, err := strconv.Atoi(s)
+	if err != nil || y < recapMinYear || y > recapMaxYear {
+		return 0, e.BadRequestError("Anno non valido.", nil)
+	}
+	return y, nil
+}
+
+// recapLoad calcola il recap del socio id: l'errore e` gia` la risposta da
+// dare. La usano la pagina e il video, che rispondono allo stesso modo.
+func recapLoad(e *core.RequestEvent, id string, year int) (*recap.Recap, error) {
 	rec, err := recapBuild(e.App, id, year)
 	switch {
 	case errors.Is(err, recap.ErrUserNotFound):
-		return e.NotFoundError("Socio non trovato.", nil)
+		return nil, e.NotFoundError("Socio non trovato.", nil)
 	case errors.Is(err, recap.ErrNotImplemented):
 		// la pagina riconosce il 501 e lo mostra come "calcolo non ancora
 		// disponibile", con le scorciatoie ai soci di prova
-		return e.Error(http.StatusNotImplemented, "Il calcolo del recap non è ancora disponibile.", nil)
+		return nil, e.Error(http.StatusNotImplemented, "Il calcolo del recap non è ancora disponibile.", nil)
 	case err != nil:
 		e.App.Logger().Error("recap da dashboard non riuscito", "err", err, "user", id, "year", year)
-		return e.InternalServerError("Calcolo del recap non riuscito.", nil)
+		return nil, e.InternalServerError("Calcolo del recap non riuscito.", nil)
 	case rec == nil:
 		e.App.Logger().Error("recap da dashboard vuoto", "user", id, "year", year)
-		return e.InternalServerError("Calcolo del recap non riuscito.", nil)
+		return nil, e.InternalServerError("Calcolo del recap non riuscito.", nil)
 	}
-	return e.JSON(http.StatusOK, rec)
+	return rec, nil
 }
 
 func recapGetFixture(e *core.RequestEvent) error {
@@ -90,68 +103,27 @@ func recapGetFixture(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, rec)
 }
 
-// recapImagePathRe e` la forma di Stamp.Image nel contratto:
-// /api/files/<collection>/<record>/<file>.
-var recapImagePathRe = regexp.MustCompile(`^/api/files/([A-Za-z0-9_]{1,100})/([A-Za-z0-9_]{1,15})/([^/?#]{1,255})$`)
-
 // recapGetImage serve un file di un record per path dell'API dei file, letto
 // dallo storage: e` come la pagina mostra le immagini dei timbri. Non si puo`
 // usare /api/files direttamente: con S3 acceso risponde con un redirect verso
 // il bucket, che la CSP della dashboard (img-src 'self') blocca. La pagina lo
 // scarica con il token del superuser e lo passa al lettore come blob.
 //
-// Si serve solo un file che il record ha davvero in un suo campo file, e se
-// il campo dichiara la miniatura recapImageThumb si serve quella (generata
-// al primo uso, come fa PocketBase); se la miniatura non si puo` fare, il
-// file originale.
+// Quale file e quale miniatura lo decide recap.ImageKey, la stessa che usa
+// il video: la pagina e il video mostrano la stessa immagine.
 func recapGetImage(e *core.RequestEvent) error {
-	m := recapImagePathRe.FindStringSubmatch(e.Request.URL.Query().Get("path"))
-	if m == nil || path.Clean(m[3]) != m[3] || strings.HasPrefix(m[3], ".") {
-		return e.BadRequestError("Path del file non valido.", nil)
-	}
-	collection, err := e.App.FindCollectionByNameOrId(m[1])
-	if err != nil {
-		return e.NotFoundError("File non trovato.", nil)
-	}
-	record, err := e.App.FindRecordById(collection, m[2])
-	if err != nil {
-		return e.NotFoundError("File non trovato.", nil)
-	}
-	filename := m[3]
-	var field *core.FileField
-	for _, f := range collection.Fields {
-		ff, ok := f.(*core.FileField)
-		if ok && list.ExistInSlice(filename, record.GetStringSlice(ff.Name)) {
-			field = ff
-			break
-		}
-	}
-	if field == nil {
-		return e.NotFoundError("File non trovato.", nil)
-	}
-
 	fsys, err := e.App.NewFilesystem()
 	if err != nil {
 		return e.InternalServerError("Storage dei file non disponibile.", err)
 	}
 	defer func() { _ = fsys.Close() }()
 
-	key := record.BaseFilesPath() + "/" + filename
-	if list.ExistInSlice(recapImageThumb, field.Thumbs) {
-		thumbKey := record.BaseFilesPath() + "/thumbs_" + filename + "/" + recapImageThumb + "_" + filename
-		exists, _ := fsys.Exists(thumbKey)
-		if !exists {
-			// un formato che la libreria delle miniature non legge (svg,
-			// webp animato...) lascia l'originale: meglio grande che niente
-			if err := fsys.CreateThumb(key, thumbKey, recapImageThumb); err == nil {
-				exists = true
-			} else {
-				e.App.Logger().Debug("miniatura per il recap non generata", "file", key, "err", err)
-			}
-		}
-		if exists {
-			key = thumbKey
-		}
+	key, filename, err := recap.ImageKey(e.App, fsys, e.Request.URL.Query().Get("path"))
+	switch {
+	case errors.Is(err, recap.ErrImagePath):
+		return e.BadRequestError("Path del file non valido.", nil)
+	case err != nil:
+		return e.NotFoundError("File non trovato.", nil)
 	}
 
 	e.Response.Header().Set("Cache-Control", "private, max-age=3600")

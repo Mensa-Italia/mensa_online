@@ -83,6 +83,19 @@ RUN apk --no-cache add tzdata ghostscript ca-certificates su-exec ffmpeg yt-dlp 
     mkdir -p /pb/main /pb_public && \
     chown -R app:app /pb /pb_public
 
+# Chromium headless per il video del recap (tools/recapvideo): Go lo avvia e
+# ne fotografa le pagine fotogramma per fotogramma, ffmpeg (sopra) scrive
+# l'MP4. Basta il pacchetto alpine, con le sue dipendenze: gira headless come
+# utente app con --no-sandbox, senza GPU e senza /dev/shm (lo passa il
+# codice), quindi non servono ne' setuid ne' font di sistema (i caratteri
+# del recap sono nella pagina). Lo si trova nel PATH come "chromium", quindi
+# RECAP_CHROMIUM non serve. Peso: stimato dall'indice dei pacchetti (build
+# non misurata), chromium da solo occupa circa 340 MB installato, con
+# gtk4, icu-data-full e il resto delle dipendenze non gia` portate da ffmpeg
+# l'immagine cresce di circa 400-450 MB. Senza questo pacchetto il server
+# parte lo stesso: la pagina dice che il video non si puo` generare.
+RUN apk --no-cache add chromium
+
 COPY --from=builder --chown=app:app /out/main /pb/main/main
 COPY --from=builder --chown=app:app /src/pb_public/ /pb_public/
 # whisper.cpp binary per il fallback STT podcast (lazy model download

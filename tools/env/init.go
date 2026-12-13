@@ -166,6 +166,17 @@ type config struct {
 	// In produzione va lasciato "production", altrimenti le chiavi generate
 	// su build di sviluppo passerebbero la verifica.
 	AppAttestEnvironment string `env:"APP_ATTEST_ENVIRONMENT" envDefault:"production"`
+
+	// --- Video del recap (tools/recapvideo) ---
+	//
+	// RecapChromium e` il percorso dell'eseguibile di Chromium con cui il
+	// server disegna i fotogrammi del video del recap (pagina "Recap" della
+	// dashboard). Vuoto (default) = si cerca chromium, chromium-browser o
+	// google-chrome nel PATH: nell'immagine Docker c'e` il pacchetto alpine
+	// chromium, quindi in produzione non serve impostarla. Serve in sviluppo,
+	// o con un Chromium fuori dal PATH. Se non si trova nessun Chromium il
+	// server parte lo stesso: solo il video non si puo` generare.
+	RecapChromium string `env:"RECAP_CHROMIUM" envDefault:""`
 }
 
 var cfg = config{}
@@ -462,4 +473,10 @@ func GetAppAttestEnvironment() string {
 		return "development"
 	}
 	return "production"
+}
+
+// GetRecapChromium e` il percorso di Chromium per il video del recap, ""
+// se va cercato nel PATH. Vedi il campo RecapChromium.
+func GetRecapChromium() string {
+	return cfg.RecapChromium
 }

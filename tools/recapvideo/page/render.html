@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<!-- Pagina di render del video del recap (tools/recapvideo): il motore e i
+     file del lettore sono quelli della pagina "Recap" della dashboard,
+     serviti sotto player/; qui c'e` solo il palco, senza comandi. -->
+<base href="player/">
+<link rel="stylesheet" href="player.css">
+<style>#stage { cursor: default; }</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="bg" viewBox="0 0 1080 1920" width="1080" height="1920"></svg>
+  <canvas id="ht" width="1080" height="1920"></canvas>
+  <div id="slides"></div>
+  <div id="chrome"><div id="progress"></div></div>
+</div>
+<script src="stamps.js"></script>
+<script src="recap.js"></script>
+<script src="../render.js"></script>
+</body>
+</html>
