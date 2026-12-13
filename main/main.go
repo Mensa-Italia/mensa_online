@@ -21,6 +21,7 @@ import (
 	"mensadb/tools/env"
 	"mensadb/tools/memberchanges"
 	"mensadb/tools/search"
+	"mensadb/tools/stamps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -110,6 +111,24 @@ func main() {
 			}()
 			if err := memberchanges.Backfill(app); err != nil {
 				app.Logger().Error("[memberchanges] backfill non riuscito", "err", err)
+			}
+		}(e.App)
+
+		// Colore dei timbri creati prima del campo stamp.ink: legge le
+		// immagini dallo storage, quindi in background. Se e` gia` fatto non
+		// trova niente da fare.
+		go func(app core.App) {
+			defer func() {
+				if r := recover(); r != nil {
+					app.Logger().Error("[stamps] backfill colore in panic", "panic", r)
+				}
+			}()
+			filled, failed, err := stamps.BackfillInk(app)
+			if err != nil {
+				app.Logger().Error("[stamps] backfill colore non riuscito", "err", err)
+			}
+			if filled > 0 || failed > 0 {
+				app.Logger().Info("[stamps] backfill colore", "riempiti", filled, "non_riusciti", failed)
 			}
 		}(e.App)
 

@@ -76,6 +76,9 @@ var (
 	// InkGold e` l'oro dei timbri internazionali (eventi aperti ai soci di
 	// altri Mensa o tenuti da Mensa Italia all'estero).
 	InkGold = color.NRGBA{212, 175, 55, 255}
+	// InkBlue e` il blu dei riconoscimenti speciali (es. ingresso nel
+	// consiglio).
+	InkBlue = color.NRGBA{30, 70, 200, 255}
 )
 
 // GenerateStamp genera un timbro nero, o rosso se makeitred.

@@ -27,12 +27,21 @@ type Ink string
 const (
 	InkBlack Ink = "black" // timbro locale
 	InkRed   Ink = "red"   // timbro nazionale
-	InkGold  Ink = "gold"  // timbro internazionale
+	InkGold  Ink = "gold"  // timbro internazionale o all'estero
+	InkBlue  Ink = "blue"  // riconoscimenti speciali (es. ingresso nel consiglio)
 )
+
+// Inks sono i colori previsti, nell'ordine in cui la dashboard li mostra.
+var Inks = []Ink{InkBlack, InkRed, InkGold, InkBlue}
 
 // Valid dice se ink e` uno dei colori previsti.
 func (i Ink) Valid() bool {
-	return i == InkBlack || i == InkRed || i == InkGold
+	for _, v := range Inks {
+		if i == v {
+			return true
+		}
+	}
+	return false
 }
 
 func (i Ink) color() color.NRGBA {
@@ -41,9 +50,53 @@ func (i Ink) color() color.NRGBA {
 		return aitools.InkRed
 	case InkGold:
 		return aitools.InkGold
+	case InkBlue:
+		return aitools.InkBlue
 	default:
 		return aitools.InkBlack
 	}
+}
+
+// EnsureFields aggiunge a `stamp` i campi event, ink e prompt se mancano.
+//
+//   - event: l'evento del timbro. Vuoto = timbro libero (celebrazioni,
+//     riconoscimenti...). Niente cancellazione a cascata: cancellando un
+//     evento il timbro e i riscatti restano.
+//   - ink: il colore con cui e` stato generato.
+//   - prompt: il testo mandato all'AI per l'immagine. Nascosto: lo vedono
+//     solo i superuser, in app resta la descrizione (il nome del timbro).
+func EnsureFields(app core.App) error {
+	c, err := app.FindCollectionByNameOrId("stamp")
+	if err != nil {
+		return err
+	}
+	events, err := app.FindCollectionByNameOrId("events")
+	if err != nil {
+		return err
+	}
+
+	changed := false
+	if c.Fields.GetByName("event") == nil {
+		c.Fields.Add(&core.RelationField{Name: "event", CollectionId: events.Id, MaxSelect: 1})
+		c.AddIndex("idx_stamp_event", false, "`event`", "")
+		changed = true
+	}
+	if c.Fields.GetByName("prompt") == nil {
+		c.Fields.Add(&core.TextField{Name: "prompt", Hidden: true})
+		changed = true
+	}
+	if c.Fields.GetByName("ink") == nil {
+		values := make([]string, len(Inks))
+		for i, v := range Inks {
+			values[i] = string(v)
+		}
+		c.Fields.Add(&core.SelectField{Name: "ink", Values: values, MaxSelect: 1})
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return app.Save(c)
 }
 
 // InkForEvent e` il colore che un evento ha di default: rosso se nazionale.
@@ -61,11 +114,20 @@ type Created struct {
 	Image []byte
 }
 
+// EventPrompt e` il prompt di un timbro d'evento: nome e descrizione
+// dell'evento, letti al momento (se l'evento cambia, la rigenerazione prende
+// quelli nuovi).
+func EventPrompt(event *core.Record) string {
+	return event.GetString("name") + "\n\n\n" + event.GetString("description")
+}
+
 // Create genera l'immagine con Gemini a partire da prompt, salva il timbro con
-// la descrizione data e gli associa un codice segreto nuovo.
+// la descrizione data (il nome che si vede in app) e il prompt, collegato
+// all'evento eventID ("" = timbro libero), e gli associa un codice segreto
+// nuovo.
 //
 // La generazione puo` durare qualche decina di secondi.
-func Create(app core.App, prompt, description string, ink Ink) (*Created, error) {
+func Create(app core.App, prompt, description string, ink Ink, eventID string) (*Created, error) {
 	stampCollection, err := app.FindCollectionByNameOrId("stamp")
 	if err != nil {
 		return nil, fmt.Errorf("collection stamp: %w", err)
@@ -87,6 +149,9 @@ func Create(app core.App, prompt, description string, ink Ink) (*Created, error)
 	stamp := core.NewRecord(stampCollection)
 	stamp.Set("image", file)
 	stamp.Set("description", description)
+	stamp.Set("prompt", prompt)
+	stamp.Set("ink", string(ink))
+	stamp.Set("event", eventID)
 
 	secret := core.NewRecord(secretCollection)
 	secret.Set("code", uuid.New().String())

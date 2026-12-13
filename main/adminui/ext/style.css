@@ -165,4 +165,11 @@
     &.ink-gold {
         background: #d4af37;
     }
+    &.ink-blue {
+        background: #1e46c8;
+    }
+}
+
+.mensa-link-picker input[type="search"] {
+    min-width: 0;
 }

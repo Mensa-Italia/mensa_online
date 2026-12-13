@@ -65,9 +65,10 @@ func createEventStamp(app core.App, record *core.Record) []byte {
 	}
 
 	created, err := stamps.Create(app,
-		record.GetString("name")+"\n\n\n"+record.GetString("description"),
+		stamps.EventPrompt(record),
 		record.GetString("name"),
 		stamps.InkForEvent(record.GetBool("is_national")),
+		record.Id,
 	)
 	if err != nil {
 		app.Logger().Error("creazione timbro evento fallita", "event", record.Id, "err", err)

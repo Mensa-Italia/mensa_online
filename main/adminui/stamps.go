@@ -10,14 +10,33 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 )
 
+const badInkMsg = "Colore non valido: usa black, red, gold o blue."
+
 type createStampRequest struct {
 	// EventID, se presente, fa generare il timbro dall'evento come avviene
-	// alla sua creazione: Description viene ignorata.
-	EventID     string `json:"event_id"`
+	// alla sua creazione e lo collega: Description viene ignorata. Senza, il
+	// timbro e` libero.
+	EventID string `json:"event_id"`
+	// Description e` il nome del timbro, quello che si vede in app.
 	Description string `json:"description"`
-	// Ink: black, red o gold. Vuoto = nero, o per un evento rosso se
-	// nazionale. L'oro (internazionale) non ha un campo sull'evento.
+	// Prompt, facoltativo, e` il testo per l'immagine dei timbri liberi; se
+	// vuoto si usa Description. Lo vedono solo i superuser.
+	Prompt string `json:"prompt"`
+	// Ink vuoto = nero, o per un evento rosso se nazionale. Oro e blu non
+	// hanno un campo sull'evento: si scelgono qui.
 	Ink stamps.Ink `json:"ink"`
+}
+
+type regenerateRequest struct {
+	// Ink vuoto = quello salvato sul timbro, poi la regola dell'evento.
+	Ink stamps.Ink `json:"ink"`
+}
+
+type eventInfo struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	WhenStart  string `json:"when_start"`
+	IsNational bool   `json:"is_national"`
 }
 
 type stampResponse struct {
@@ -32,18 +51,16 @@ type stampResponse struct {
 	RedeemURL  string `json:"redeem_url,omitempty"`
 	QRURL      string `json:"qr_url,omitempty"`
 	PreviewURL string `json:"preview_url"`
-	EventID    string `json:"event_id,omitempty"`
-	// Ink e` il colore con cui e` stato generato, o quello stimato
-	// dall'immagine per i timbri esistenti ("" se non si capisce).
-	Ink stamps.Ink `json:"ink,omitempty"`
-	// EventName, solo dopo una rigenerazione: l'evento da cui e` stato preso
-	// il prompt.
-	EventName string `json:"event_name,omitempty"`
-}
-
-type regenerateRequest struct {
-	// Ink vuoto = regola automatica (rosso se l'evento e` nazionale).
-	Ink stamps.Ink `json:"ink"`
+	// Event e` l'evento collegato, null per un timbro libero.
+	Event *eventInfo `json:"event"`
+	// Prompt e` quello salvato (l'ultimo usato, o scritto a mano per i
+	// timbri liberi); NextPrompt quello che userebbe una rigenerazione adesso.
+	Prompt     string `json:"prompt"`
+	NextPrompt string `json:"next_prompt"`
+	// Ink e` il colore salvato sul timbro o, se manca, quello stimato
+	// dall'immagine (InkDetected). "" se non si capisce.
+	Ink         stamps.Ink `json:"ink,omitempty"`
+	InkDetected bool       `json:"ink_detected,omitempty"`
 }
 
 func createStamp(e *core.RequestEvent) error {
@@ -51,13 +68,15 @@ func createStamp(e *core.RequestEvent) error {
 	if err := e.BindBody(&req); err != nil {
 		return e.BadRequestError("Richiesta non valida.", err)
 	}
-
 	if req.Ink != "" && !req.Ink.Valid() {
-		return e.BadRequestError("Colore non valido: usa black, red o gold.", nil)
+		return e.BadRequestError(badInkMsg, nil)
 	}
 
-	prompt := strings.TrimSpace(req.Description)
-	description := prompt
+	description := strings.TrimSpace(req.Description)
+	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" {
+		prompt = description
+	}
 	ink := req.Ink
 	if ink == "" {
 		ink = stamps.InkBlack
@@ -69,7 +88,7 @@ func createStamp(e *core.RequestEvent) error {
 			return e.NotFoundError("Evento non trovato.", err)
 		}
 		// Stesso prompt e stessa descrizione di createEventStamp.
-		prompt = event.GetString("name") + "\n\n\n" + event.GetString("description")
+		prompt = stamps.EventPrompt(event)
 		description = event.GetString("name")
 		if req.Ink == "" {
 			ink = stamps.InkForEvent(event.GetBool("is_national"))
@@ -80,15 +99,13 @@ func createStamp(e *core.RequestEvent) error {
 		return e.BadRequestError("Serve una descrizione o un evento.", nil)
 	}
 
-	created, err := stamps.Create(e.App, prompt, description, ink)
+	created, err := stamps.Create(e.App, prompt, description, ink, req.EventID)
 	if err != nil {
 		e.App.Logger().Error("creazione timbro da dashboard fallita", "err", err, "event", req.EventID)
 		return e.InternalServerError("Creazione del timbro non riuscita: "+err.Error(), nil)
 	}
 
-	resp := buildResponse(created.Stamp, created.Code, created.Image, ink)
-	resp.EventID = req.EventID
-	return e.JSON(http.StatusOK, resp)
+	return e.JSON(http.StatusOK, buildResponse(e.App, created.Stamp, created.Code, created.Image))
 }
 
 func getStamp(e *core.RequestEvent) error {
@@ -108,7 +125,7 @@ func getStamp(e *core.RequestEvent) error {
 		e.App.Logger().Warn("immagine timbro non leggibile", "stamp", stamp.Id, "err", err)
 	}
 
-	return e.JSON(http.StatusOK, buildResponse(stamp, code, image, ""))
+	return e.JSON(http.StatusOK, buildResponse(e.App, stamp, code, image))
 }
 
 func regenerateStamp(e *core.RequestEvent) error {
@@ -117,7 +134,7 @@ func regenerateStamp(e *core.RequestEvent) error {
 		return e.BadRequestError("Richiesta non valida.", err)
 	}
 	if req.Ink != "" && !req.Ink.Valid() {
-		return e.BadRequestError("Colore non valido: usa black, red o gold.", nil)
+		return e.BadRequestError(badInkMsg, nil)
 	}
 
 	stamp, err := e.App.FindRecordById("stamp", e.Request.PathValue("id"))
@@ -136,26 +153,33 @@ func regenerateStamp(e *core.RequestEvent) error {
 		return e.InternalServerError("Lettura del codice non riuscita.", err)
 	}
 
-	resp := buildResponse(stamp, code, regen.Image, regen.Ink)
-	if regen.Event != nil {
-		resp.EventID = regen.Event.Id
-		resp.EventName = regen.Event.GetString("name")
-	}
-	return e.JSON(http.StatusOK, resp)
+	return e.JSON(http.StatusOK, buildResponse(e.App, stamp, code, regen.Image))
 }
 
-func buildResponse(stamp *core.Record, code string, image []byte, ink stamps.Ink) stampResponse {
+func buildResponse(app core.App, stamp *core.Record, code string, image []byte) stampResponse {
 	resp := stampResponse{
 		ID:          stamp.Id,
 		Description: stamp.GetString("description"),
 		Created:     stamp.GetDateTime("created").String(),
 		PreviewURL:  stamps.PreviewURL(stamp.Id),
-		Ink:         ink,
+		Ink:         stamps.StoredInk(stamp),
+		Prompt:      stamp.GetString("prompt"),
+	}
+	nextPrompt, event := stamps.PromptFor(app, stamp)
+	resp.NextPrompt = nextPrompt
+	if event != nil {
+		resp.Event = &eventInfo{
+			ID:         event.Id,
+			Name:       event.GetString("name"),
+			WhenStart:  event.GetDateTime("when_start").String(),
+			IsNational: event.GetBool("is_national"),
+		}
 	}
 	if len(image) > 0 {
 		resp.Image = dataURL(image)
 		if resp.Ink == "" {
 			resp.Ink = stamps.DetectInk(image)
+			resp.InkDetected = resp.Ink != ""
 		}
 	}
 	if code != "" {

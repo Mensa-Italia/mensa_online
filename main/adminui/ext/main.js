@@ -34,7 +34,8 @@ function errMessage(err, fallback) {
 const INKS = [
     { value: "black", label: "Nero", help: "Evento locale" },
     { value: "red", label: "Rosso", help: "Evento nazionale" },
-    { value: "gold", label: "Oro", help: "Evento internazionale o all'estero" },
+    { value: "gold", label: "Oro", help: "Internazionale o all'estero" },
+    { value: "blue", label: "Blu", help: "Riconoscimenti speciali" },
 ];
 
 function defaultInk(event) {
@@ -77,6 +78,7 @@ function pageStamps(route) {
         selectedEvent: null,
         duplicates: [],
         description: "",
+        prompt: "",
         ink: "black",
         isGenerating: false,
         errorMsg: "",
@@ -86,6 +88,14 @@ function pageStamps(route) {
         isLoadingResult: false,
         regenInk: "black",
         isRegenerating: false,
+
+        // collegamento all'evento del timbro aperto
+        linkOpen: false,
+        linkSearch: "",
+        linkEvents: [],
+        isLoadingLinkEvents: false,
+        isLinking: false,
+        isSavingDetails: false,
 
         // sidebar
         recent: [],
@@ -108,7 +118,7 @@ function pageStamps(route) {
             const id = extractStampId(q);
             filter = id
                 ? app.pb.filter("id = {:id}", { id })
-                : app.pb.filter("description ~ {:q} || id = {:q}", { q });
+                : app.pb.filter("description ~ {:q} || event.name ~ {:q} || id = {:q}", { q });
         }
         try {
             const list = await app.pb.collection("stamp").getList(1, 50, {
@@ -154,11 +164,10 @@ function pageStamps(route) {
         if (!event) {
             return;
         }
-        // il timbro di un evento ha come descrizione il nome dell'evento: se
-        // c'e` gia`, quasi sicuramente non ne serve un altro
+        // se l'evento ha gia` un timbro, quasi sicuramente non ne serve un altro
         try {
             const list = await app.pb.collection("stamp").getList(1, 5, {
-                filter: app.pb.filter("description = {:d}", { d: event.name }),
+                filter: app.pb.filter("event = {:id}", { id: event.id }),
                 sort: "-created",
                 fields: "id,description,created",
                 requestKey: uid + "duplicates",
@@ -182,7 +191,7 @@ function pageStamps(route) {
 
         const body = data.mode == "event"
             ? { event_id: data.selectedEvent.id, ink: data.ink }
-            : { description: data.description.trim(), ink: data.ink };
+            : { description: data.description.trim(), prompt: data.prompt.trim(), ink: data.ink };
 
         try {
             const res = await app.pb.send("/api/admin/stamps", {
@@ -236,11 +245,79 @@ function pageStamps(route) {
             data.regenInk = res.ink || data.regenInk;
             data.isRegenerating = false;
             app.toasts.success?.(
-                res.event_name ? `Immagine rigenerata dall'evento "${res.event_name}".` : "Immagine rigenerata dalla descrizione.",
+                res.event ? `Immagine rigenerata dall'evento "${res.event.name}".` : "Immagine rigenerata dalla descrizione.",
             );
         } catch (err) {
             data.isRegenerating = false;
             data.errorMsg = errMessage(err, "Rigenerazione non riuscita.");
+        }
+    }
+
+    async function loadLinkEvents() {
+        data.isLoadingLinkEvents = true;
+        const q = data.linkSearch.trim();
+        try {
+            const list = await app.pb.collection("events").getList(1, 20, {
+                filter: q ? app.pb.filter("name ~ {:q}", { q }) : "",
+                sort: "-when_start",
+                fields: "id,name,when_start,is_national,is_spot",
+                requestKey: uid + "linkEvents",
+            });
+            data.linkEvents = list.items;
+            data.isLoadingLinkEvents = false;
+        } catch (err) {
+            if (!err?.isAbort) {
+                data.isLoadingLinkEvents = false;
+                data.errorMsg = errMessage(err, "Impossibile caricare gli eventi.");
+            }
+        }
+    }
+
+    // event: l'evento da collegare, null per renderlo un timbro libero
+    async function setStampEvent(event) {
+        const res = data.result;
+        if (!res || data.isLinking) {
+            return;
+        }
+        data.isLinking = true;
+        data.errorMsg = "";
+        try {
+            // un timbro d'evento ha come nome quello dell'evento; scollegandolo
+            // il nome resta, e da li` si puo` modificare
+            const body = event ? { event: event.id, description: event.name } : { event: "" };
+            await app.pb.collection("stamp").update(res.id, body, { requestKey: null });
+            data.result = await app.pb.send("/api/admin/stamps/" + encodeURIComponent(res.id), { requestKey: null });
+            data.linkOpen = false;
+            data.isLinking = false;
+            app.toasts.success?.(event ? `Collegato a "${event.name}".` : "Ora è un timbro libero.");
+        } catch (err) {
+            data.isLinking = false;
+            data.errorMsg = errMessage(err, "Collegamento non riuscito.");
+        }
+    }
+
+    async function saveDetails(description, prompt) {
+        const res = data.result;
+        if (!res || data.isSavingDetails) {
+            return;
+        }
+        description = description.trim();
+        if (!description) {
+            data.errorMsg = "Il nome del timbro non può essere vuoto.";
+            return;
+        }
+        data.isSavingDetails = true;
+        data.errorMsg = "";
+        try {
+            await app.pb.collection("stamp").update(res.id, { description, prompt: prompt.trim() }, { requestKey: null });
+            data.result = await app.pb.send("/api/admin/stamps/" + encodeURIComponent(res.id), { requestKey: null });
+            app.store.title = data.result.description;
+            data.recent = data.recent.map((s) => s.id == res.id ? { ...s, description } : s);
+            data.isSavingDetails = false;
+            app.toasts.success?.("Salvato. L'immagine non cambia finché non la rigeneri.");
+        } catch (err) {
+            data.isSavingDetails = false;
+            data.errorMsg = errMessage(err, "Salvataggio non riuscito.");
         }
     }
 
@@ -280,6 +357,7 @@ function pageStamps(route) {
                 app.pb.cancelRequest(uid + "events");
                 app.pb.cancelRequest(uid + "duplicates");
                 app.pb.cancelRequest(uid + "stamp");
+                app.pb.cancelRequest(uid + "linkEvents");
                 watchers.forEach((w) => w?.unwatch());
             },
         },
@@ -339,7 +417,20 @@ function pageStamps(route) {
                         return t.div({ className: "block txt-center m-t-base" }, t.span({ className: "loader lg" }));
                     }
                     if (data.result) {
-                        return stampResult(data.result, data, regenerateWithConfirm);
+                        return stampResult(data.result, data, {
+                            onregenerate: regenerateWithConfirm,
+                            onlinkopen: () => {
+                                data.linkOpen = true;
+                                data.linkSearch = "";
+                                loadLinkEvents();
+                            },
+                            onlinksearch: () => {
+                                clearTimeout(searchTimeout);
+                                searchTimeout = setTimeout(loadLinkEvents, 300);
+                            },
+                            onlink: setStampEvent,
+                            onsavedetails: saveDetails,
+                        });
                     }
                 },
             ),
@@ -543,7 +634,7 @@ function eventFields(data, handlers) {
             }
             return t.div(
                 { className: "alert warning m-b-sm" },
-                t.p(null, "Esiste già un timbro con il nome di questo evento:"),
+                t.p(null, "Questo evento ha già un timbro:"),
                 t.ul(
                     null,
                     data.duplicates.map((s) => {
@@ -555,7 +646,7 @@ function eventFields(data, handlers) {
                         );
                     }),
                 ),
-                t.p(null, "Generarne un altro crea un secondo timbro con un codice diverso."),
+                t.p(null, "Generarne un altro crea un secondo timbro, con un codice diverso, collegato allo stesso evento."),
             );
         },
         t.div(
@@ -577,27 +668,7 @@ function eventFields(data, handlers) {
             ),
             t.div(
                 { className: "mensa-events-list" },
-                () => {
-                    if (data.isLoadingEvents && !data.events.length) {
-                        return t.div({ className: "block txt-center p-10" }, t.span({ className: "loader sm" }));
-                    }
-                    if (!data.events.length) {
-                        return t.div({ className: "txt-hint p-10" }, "Nessun evento trovato.");
-                    }
-                    return data.events.map((ev) => {
-                        return t.button(
-                            {
-                                type: "button",
-                                className: "mensa-event-item",
-                                onclick: () => handlers.onselect(ev),
-                            },
-                            t.span({ className: "txt txt-ellipsis flex-fill" }, ev.name || ev.id),
-                            ev.is_national ? t.span({ className: "label sm danger" }, "Nazionale") : null,
-                            ev.is_spot ? t.span({ className: "label sm" }, "Spot") : null,
-                            t.small({ className: "txt-hint" }, formatDate(ev.when_start)),
-                        );
-                    });
-                },
+                () => eventsList(data.events, data.isLoadingEvents, handlers.onselect),
             ),
         ),
     );
@@ -608,25 +679,203 @@ function freeFields(data) {
         { className: "mensa-free-fields" },
         t.div(
             { className: "field" },
-            t.label({ htmlFor: "mensa-stamp-description" }, "Descrizione del timbro"),
-            t.textarea({
+            t.label({ htmlFor: "mensa-stamp-description" }, "Nome del timbro (si vede in app)"),
+            t.input({
                 id: "mensa-stamp-description",
-                rows: 4,
+                type: "text",
                 required: true,
-                placeholder: "Es. Raduno nazionale 2027 — Bologna",
+                placeholder: "Es. Ingresso nel consiglio 2027",
                 value: () => data.description,
                 oninput: (e) => (data.description = e.target.value),
             }),
         ),
-        t.p(
-            { className: "txt-hint txt-sm m-t-5" },
-            "Il testo è sia il prompt per l'immagine sia la descrizione salvata nel timbro.",
+        t.div(
+            { className: "field m-t-sm" },
+            t.label({ htmlFor: "mensa-stamp-prompt" }, "Prompt per l'immagine (facoltativo, solo admin)"),
+            t.textarea({
+                id: "mensa-stamp-prompt",
+                rows: 4,
+                placeholder: "Vuoto = si usa il nome del timbro. Es. timbro con un tavolo ovale e un martelletto, scritta in alto…",
+                value: () => data.prompt,
+                oninput: (e) => (data.prompt = e.target.value),
+            }),
         ),
         inkPicker(() => data.ink, (v) => (data.ink = v)),
     );
 }
 
-function stampResult(res, data, onregenerate) {
+function eventsList(events, isLoading, onpick) {
+    if (isLoading && !events.length) {
+        return t.div({ className: "block txt-center p-10" }, t.span({ className: "loader sm" }));
+    }
+    if (!events.length) {
+        return t.div({ className: "txt-hint p-10" }, "Nessun evento trovato.");
+    }
+    return events.map((ev) => {
+        return t.button(
+            {
+                type: "button",
+                className: "mensa-event-item",
+                onclick: () => onpick(ev),
+            },
+            t.span({ className: "txt txt-ellipsis flex-fill" }, ev.name || ev.id),
+            ev.is_national ? t.span({ className: "label sm danger" }, "Nazionale") : null,
+            ev.is_spot ? t.span({ className: "label sm" }, "Spot") : null,
+            t.small({ className: "txt-hint" }, formatDate(ev.when_start)),
+        );
+    });
+}
+
+function eventLink(res, data, handlers) {
+    return t.div(
+        { className: "mensa-event-link m-b-sm", inert: () => data.isLinking },
+        t.div(
+            { className: "mensa-selected-event" },
+            t.i({ className: res.event ? "ri-calendar-check-line" : "ri-price-tag-3-line", ariaHidden: true }),
+            res.event
+                ? t.div(
+                    { className: "flex-fill" },
+                    t.strong(null, res.event.name),
+                    t.div({ className: "txt-hint txt-sm" }, "Evento collegato · " + formatDate(res.event.when_start)),
+                )
+                : t.div(
+                    { className: "flex-fill" },
+                    t.strong(null, "Timbro libero"),
+                    t.div({ className: "txt-hint txt-sm" }, "Non è collegato a nessun evento."),
+                ),
+            res.event?.is_national ? t.span({ className: "label danger" }, "Nazionale") : null,
+            t.button(
+                {
+                    type: "button",
+                    className: "btn sm transparent secondary",
+                    hidden: () => data.linkOpen,
+                    onclick: handlers.onlinkopen,
+                },
+                res.event ? "Cambia evento" : "Collega a un evento",
+            ),
+            res.event
+                ? t.button(
+                    {
+                        type: "button",
+                        className: "btn sm transparent secondary",
+                        hidden: () => data.linkOpen,
+                        onclick: () => handlers.onlink(null),
+                    },
+                    "Scollega",
+                )
+                : null,
+        ),
+        () => {
+            if (!data.linkOpen) {
+                return null;
+            }
+            return t.div(
+                { className: "mensa-link-picker m-t-sm" },
+                t.div(
+                    { className: "flex m-b-5" },
+                    t.input({
+                        type: "search",
+                        className: "flex-fill",
+                        autocomplete: "off",
+                        placeholder: "Cerca l'evento da collegare…",
+                        value: () => data.linkSearch,
+                        oninput: (e) => {
+                            data.linkSearch = e.target.value;
+                            handlers.onlinksearch();
+                        },
+                    }),
+                    t.button(
+                        {
+                            type: "button",
+                            className: "btn sm transparent secondary",
+                            onclick: () => (data.linkOpen = false),
+                        },
+                        "Annulla",
+                    ),
+                ),
+                t.div(
+                    { className: "mensa-events-list" },
+                    () => eventsList(data.linkEvents, data.isLoadingLinkEvents, (ev) => handlers.onlink(ev)),
+                ),
+            );
+        },
+    );
+}
+
+function stampDetails(res, data, handlers) {
+    if (res.event) {
+        const changed = !!res.prompt && res.prompt != res.next_prompt;
+        return t.div(
+            { className: "mensa-details m-b-sm" },
+            t.div(
+                { className: "field" },
+                t.label(null, "Nome del timbro (dall'evento)"),
+                t.input({ type: "text", readOnly: true, value: res.description }),
+            ),
+            t.div(
+                { className: "field m-t-5" },
+                t.label(null, "Prompt per l'immagine (dall'evento, solo admin)"),
+                t.textarea({ rows: 4, readOnly: true, value: res.next_prompt }),
+            ),
+            changed
+                ? t.div(
+                    { className: "alert warning m-t-5" },
+                    t.p(null, "L'evento è cambiato dall'ultima generazione: rigenera l'immagine per aggiornare il timbro (anche il nome)."),
+                )
+                : null,
+        );
+    }
+
+    const form = store({ description: res.description || "", prompt: res.prompt || "" });
+    return t.form(
+        {
+            className: "mensa-details m-b-sm",
+            inert: () => data.isSavingDetails,
+            onsubmit: (e) => {
+                e.preventDefault();
+                handlers.onsavedetails(form.description, form.prompt);
+            },
+        },
+        t.div(
+            { className: "field" },
+            t.label({ htmlFor: "mensa-edit-description" }, "Nome del timbro (si vede in app)"),
+            t.input({
+                id: "mensa-edit-description",
+                type: "text",
+                required: true,
+                value: () => form.description,
+                oninput: (e) => (form.description = e.target.value),
+            }),
+        ),
+        t.div(
+            { className: "field m-t-5" },
+            t.label({ htmlFor: "mensa-edit-prompt" }, "Prompt per l'immagine (solo admin)"),
+            t.textarea({
+                id: "mensa-edit-prompt",
+                rows: 4,
+                placeholder: "Vuoto = si usa il nome del timbro",
+                value: () => form.prompt,
+                oninput: (e) => (form.prompt = e.target.value),
+            }),
+        ),
+        t.div(
+            { className: "flex m-t-5" },
+            t.p({ className: "txt-hint txt-sm m-r-auto" }, "Salvare non rigenera l'immagine: usa \"Rigenera immagine\" qui sotto."),
+            t.button(
+                {
+                    type: "submit",
+                    className: () => `btn sm outline ${data.isSavingDetails ? "loading" : ""}`,
+                    disabled: () =>
+                        data.isSavingDetails
+                        || (form.description == (res.description || "") && form.prompt == (res.prompt || "")),
+                },
+                t.span({ className: "txt" }, "Salva"),
+            ),
+        ),
+    );
+}
+
+function stampResult(res, data, handlers) {
     const links = [
         {
             label: "Link di riscatto",
@@ -648,6 +897,8 @@ function stampResult(res, data, onregenerate) {
     return t.div(
         { className: "mensa-stamp-result m-t-base" },
         t.h5({ className: "m-b-sm" }, res.description),
+        eventLink(res, data, handlers),
+        stampDetails(res, data, handlers),
         t.div(
             { className: "mensa-stamp-images" },
             t.figure(
@@ -691,14 +942,17 @@ function stampResult(res, data, onregenerate) {
                 { className: "flex" },
                 t.p(
                     { className: "txt-hint txt-sm m-r-auto" },
-                    "Se la descrizione corrisponde al nome di un evento, il prompt usa nome e descrizione dell'evento (come con [UPDATE]). Il colore preselezionato è quello rilevato dall'immagine attuale.",
+                    () => (res.event
+                        ? "Il prompt viene riletto dall'evento collegato al momento della rigenerazione."
+                        : "Timbro libero: si usa il prompt salvato qui sopra (o il nome, se è vuoto).")
+                        + (res.ink_detected ? " Il colore proposto è stimato dall'immagine attuale." : ""),
                 ),
                 t.button(
                     {
                         type: "button",
                         className: () => `btn outline expanded ${data.isRegenerating ? "loading" : ""}`,
                         disabled: () => data.isRegenerating,
-                        onclick: onregenerate,
+                        onclick: handlers.onregenerate,
                     },
                     t.i({ className: "ri-refresh-line", ariaHidden: true }),
                     t.span({ className: "txt" }, () => data.isRegenerating ? "Rigenerazione…" : "Rigenera immagine"),
