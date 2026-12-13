@@ -459,7 +459,7 @@ func computeDocumentsStats(app core.App) (*documentsStatsResponse, error) {
 // ---------------------------------------------------------------------
 // Scheda
 
-type userRef struct {
+type docUserRef struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
@@ -499,7 +499,7 @@ type documentDetail struct {
 	Created     string      `json:"created"`
 	Updated     string      `json:"updated"`
 	Origin      string      `json:"origin"`
-	UploadedBy  *userRef    `json:"uploaded_by"`
+	UploadedBy  *docUserRef    `json:"uploaded_by"`
 	File        *fileInfo   `json:"file"`
 	Resume      *resumeInfo `json:"resume"`
 	Index       indexInfo   `json:"index"`
@@ -533,7 +533,7 @@ func buildDocumentDetail(app core.App, rec *core.Record, withFileSize bool) docu
 	d.CanDelete = d.Origin == OriginManual
 
 	if uid := rec.GetString("uploaded_by"); uid != "" {
-		d.UploadedBy = &userRef{ID: uid, Name: uploaderName(app, uid)}
+		d.UploadedBy = &docUserRef{ID: uid, Name: uploaderName(app, uid)}
 	}
 
 	if name := rec.GetString("file"); name != "" {
