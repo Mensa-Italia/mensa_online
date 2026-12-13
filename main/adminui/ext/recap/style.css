@@ -364,3 +364,83 @@
 .page-mensa-recap .txt-warning {
     color: var(--warningColor);
 }
+
+/* video fatto nel browser (export.js): avanzamento, "Video pronto" con
+   Scarica e Condividi, nota quando lo fa il server */
+
+/* durante l'esportazione il lettore lo pilota export.js: un velo
+   trasparente ferma tocchi e clic, ma i fotogrammi si vedono */
+.mensa-recap-frame-box.mensa-recap-exporting {
+    position: relative;
+}
+
+.mensa-recap-export-veil {
+    position: absolute;
+    inset: 0;
+    cursor: progress;
+    &[hidden] {
+        display: none;
+    }
+}
+
+.mensa-recap-video-sub {
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+}
+
+.mensa-recap-video-keep {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+    text-align: left;
+    > i {
+        flex: none;
+        line-height: inherit;
+    }
+}
+
+.mensa-recap-video-ready {
+    padding: 10px;
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+}
+
+.mensa-recap-video-ready-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.mensa-recap-video-ready-btns {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    > .btn {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+
+.mensa-recap-video-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    width: 100%;
+    font-size: var(--smFontSize);
+    text-align: left;
+    > i {
+        flex: none;
+        line-height: inherit;
+        color: var(--surfaceTxtHintColor);
+    }
+    small {
+        overflow-wrap: anywhere;
+    }
+}

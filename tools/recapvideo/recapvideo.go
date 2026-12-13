@@ -51,6 +51,14 @@ const (
 //go:embed musica_recap.mp3
 var musicMP3 []byte
 
+// Music restituisce l'MP3 della musica del recap, lo stesso che il render
+// monta sul video: la dashboard lo serve al browser, che quando puo` fa il
+// video da se'. I byte sono quelli incorporati nel binario: chi li riceve li
+// legge soltanto, non li modifica.
+func Music() []byte {
+	return musicMP3
+}
+
 // Formato degli screenshot passati a ffmpeg: PNG con optimizeForSpeed.
 // Senza perdita, quindi nessun artefatto sui fondi blu pieni e sul testo; un
 // JPEG di qualita` 95 non fa risparmiare quasi niente, perche` il tempo va

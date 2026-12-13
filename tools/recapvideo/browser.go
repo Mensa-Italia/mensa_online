@@ -208,7 +208,7 @@ func (b *browser) blockedRequests() []string {
 
 // frame porta il motore al tempo t e fotografa la pagina.
 //
-// seekTo disegna in modo sincrono (DOM, SVG del fondo, canvas della trama);
+// seekTo disegna in modo sincrono, tutto su un solo canvas;
 // captureScreenshot chiede a Chromium un fotogramma nuovo del compositore,
 // che quindi contiene gia` tutto quello che seekTo ha cambiato. Non si
 // aspetta requestAnimationFrame: fotogrammi presi dopo due

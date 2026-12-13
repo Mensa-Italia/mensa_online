@@ -8,7 +8,8 @@
 // pagina Utenti (/api/admin/users).
 //
 // Il lettore e` il prototipo approvato (recap2026/prototype), portato nei file
-// player.css, stamps.js, recap.js, player.js di questa cartella. Gira in un
+// player.css, stamps.js, recap.js, player.js di questa cartella; export.js
+// (con vendor/mp4-muxer.js) fa il video nel browser, quando si puo`. Gira in un
 // iframe con srcdoc: i suoi stili non toccano la dashboard e viceversa. Non
 // si puo` usare src: PocketBase serve /_/ con "frame-ancestors 'none'", che
 // vale per i documenti scaricati ma non per uno srcdoc. Lo srcdoc eredita
@@ -290,13 +291,15 @@ function recapPage(route) {
             data.playerError = m.message || "Errore del lettore.";
         } else if (m.type == "state") {
             data.playerState = { index: m.index, paused: m.paused, ended: m.ended };
+        } else if (m.type == "export-progress" || m.type == "export-done" || m.type == "export-error") {
+            localMessage(m);
         }
     }
     window.addEventListener("message", onMessage);
 
     // frecce e spazio anche fuori dal lettore, ma non mentre si scrive
     function onKey(e) {
-        if (!data.recap || e.ctrlKey || e.metaKey || e.altKey) {
+        if (!data.recap || e.ctrlKey || e.metaKey || e.altKey || data.video.status == "local") {
             return;
         }
         const tag = e.target?.tagName;
@@ -403,8 +406,12 @@ function recapPage(route) {
 
     // ---- video
     //
-    // Il video lo fa il server (main/adminui/recap_video.go), uno alla volta:
-    // la POST mette in coda e restituisce il lavoro, poi se ne chiede lo stato
+    // Il video lo fa, quando puo`, il browser stesso (export.js, dentro
+    // l'iframe del lettore): e` molto piu` veloce del server e non gli toglie
+    // CPU. Se il lettore non sa disegnare su canvas, o il browser non ha i
+    // codificatori, export.js risponde con fallback e il video lo fa il
+    // server come prima (main/adminui/recap_video.go), uno alla volta: la
+    // POST mette in coda e restituisce il lavoro, poi se ne chiede lo stato
     // ogni secondo finche' e` pronto, e lo si scarica con il token del
     // superuser (come le immagini dei timbri: un link semplice non lo porta).
 
@@ -413,6 +420,10 @@ function recapPage(route) {
         : "/recap/" + encodeURIComponent(memberId) + "/video";
     let videoTimer = null;
     let videoSeq = 0;
+    // il video fatto nel browser: fuori dallo store, perche` il proxy dello
+    // store romperebbe Blob e File (navigator.share li rifiuta)
+    let localBlob = null;
+    let localWatchdog = null;
 
     function videoStopPolling() {
         clearTimeout(videoTimer);
@@ -438,19 +449,170 @@ function recapPage(route) {
     function videoFail(err, fallback) {
         data.video = {
             ...recapVideoIdle(),
+            note: data.video.note,
             status: "failed",
             unavailable: err?.status == 503,
             error: mensa.errMessage(err, fallback),
         };
     }
 
-    async function videoStart() {
+    // "Scarica video": nel browser se c'e` export.js nel lettore, altrimenti
+    // (o se export.js dice che non si puo`) sul server.
+    function videoStart() {
         if (!routeId || recapVideoBusy(data.video)) {
+            return;
+        }
+        localBlob = null;
+        const exp = iframe.contentWindow?.RecapExport;
+        if (playerReady && data.loaded && exp) {
+            localStart(exp);
+        } else {
+            serverStart("");
+        }
+    }
+
+    // ---- video nel browser
+
+    function localStart(exp) {
+        const seq = ++videoSeq;
+        videoStopPolling();
+        // dentro il clic: l'AudioContext del lettore va aperto ora, finche'
+        // il gesto dell'utente vale (Safari)
+        try {
+            exp.prime(data.videoMusic);
+        } catch {
+            // la strada in tempo reale lo dira`, se serve
+        }
+        data.video = { ...recapVideoIdle(), status: "local", phase: "prepare", music: data.videoMusic };
+        postToPlayer({
+            type: "export",
+            music: data.videoMusic,
+            musicUrl: app.pb.buildURL("/api/admin/recap-music"),
+            auth: app.pb.authStore.token,
+        });
+        // un lettore che non risponde (export.js non caricato): si passa al
+        // server
+        clearTimeout(localWatchdog);
+        localWatchdog = setTimeout(() => {
+            if (seq === videoSeq && data.video.status == "local" && !data.video.mode) {
+                serverStart("Il lettore non risponde: il video lo genera il server, ci vorrà di più.");
+            }
+        }, 5000);
+    }
+
+    function localMessage(m) {
+        if (data.video.status != "local") {
+            return;
+        }
+        clearTimeout(localWatchdog);
+        const now = performance.now();
+        if (m.type == "export-progress") {
+            const v = { ...data.video, mode: m.mode || data.video.mode, reason: m.reason || data.video.reason, phase: m.phase, paused: !!m.paused };
+            v.done = m.done || 0;
+            v.total = m.total || 0;
+            v.percent = v.total ? Math.floor((v.done / v.total) * 100) : 0;
+            // stima del tempo rimasto: dai fotogrammi fatti da quando sono
+            // cominciati, solo quando e` attendibile (almeno il 5% e 3 s);
+            // in tempo reale e` la durata che manca, subito
+            if (m.phase == "frames" || m.phase == "realtime") {
+                if (!v.t0 || v.t0Phase != m.phase || m.paused) {
+                    v.t0 = now;
+                    v.t0Done = v.done;
+                    v.t0Phase = m.phase;
+                }
+                const elapsed = (now - v.t0) / 1000;
+                const did = v.done - v.t0Done;
+                if (m.phase == "realtime") {
+                    v.eta = (v.total - v.done) / 30;
+                } else if (did > 0 && v.done >= v.total * 0.05 && elapsed >= 3) {
+                    v.eta = (elapsed / did) * (v.total - v.done);
+                } else {
+                    v.eta = -1;
+                }
+            } else {
+                v.eta = -1;
+            }
+            data.video = v;
+        } else if (m.type == "export-done") {
+            localBlob = m.blob;
+            const ext = m.ext || "mp4";
+            const fileName = `recap-${RECAP_YEAR}-${fixture ? RECAP_FIXTURE_PREFIX + fixture : memberId}.${ext}`;
+            let canShare = false;
+            try {
+                canShare = !!navigator.canShare?.({ files: [new File([m.blob], fileName, { type: m.mime })] });
+            } catch {
+                canShare = false;
+            }
+            data.video = {
+                ...recapVideoIdle(),
+                status: "local-ready",
+                mode: m.mode,
+                reason: m.reason || "",
+                fileName,
+                mime: m.mime,
+                size: m.blob?.size || 0,
+                seconds: m.seconds || 0,
+                elapsed: m.elapsed || 0,
+                canShare,
+            };
+        } else if (m.type == "export-error") {
+            if (m.cancelled) {
+                data.video = { ...recapVideoIdle(), status: "cancelled" };
+            } else if (m.fallback) {
+                serverStart(m.noEngine
+                    ? "Il video lo genera il server: ci vorrà di più."
+                    : "Questo browser non riesce a generare il video: lo faccio fare al server, ci vorrà di più.",
+                    m.message);
+            } else {
+                data.video = { ...recapVideoIdle(), status: "failed", error: "Video non riuscito: " + (m.message || "errore sconosciuto") };
+            }
+        }
+    }
+
+    // Scarica e Condividi partono dal tocco dell'utente: il browser lo vuole
+    function localFile() {
+        return localBlob ? new File([localBlob], data.video.fileName, { type: data.video.mime || localBlob.type }) : null;
+    }
+
+    function localDownload() {
+        if (!localBlob) {
+            return;
+        }
+        const url = URL.createObjectURL(localBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = data.video.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        data.video = { ...data.video, downloaded: true };
+    }
+
+    async function localShare() {
+        const file = localFile();
+        if (!file) {
+            return;
+        }
+        try {
+            await navigator.share({ files: [file], title: `Recap ${RECAP_YEAR}` });
+        } catch (err) {
+            if (err?.name != "AbortError") {
+                app.toasts.error?.("Condivisione non riuscita: " + (err?.message || err));
+            }
+        }
+    }
+
+    // ---- video sul server
+
+    async function serverStart(note, detail) {
+        if (!routeId) {
             return;
         }
         const seq = ++videoSeq;
         videoStopPolling();
-        data.video = { ...recapVideoIdle(), status: "starting" };
+        clearTimeout(localWatchdog);
+        data.video = { ...recapVideoIdle(), status: "starting", note: note || "", noteDetail: detail || "" };
         try {
             const q = "?music=" + (data.videoMusic ? "1" : "0") + (fixture ? "" : "&year=" + RECAP_YEAR);
             const v = await mensa.api(videoBase + q, { method: "POST" });
@@ -524,6 +686,10 @@ function recapPage(route) {
     }
 
     async function videoCancel() {
+        if (data.video.status == "local") {
+            postToPlayer({ type: "export-cancel" });
+            return;
+        }
         const job = data.video.job;
         if (!job) {
             return;
@@ -558,6 +724,11 @@ function recapPage(route) {
                 // lo si annulla, cosi` il server non lavora per niente
                 videoSeq++;
                 videoStopPolling();
+                clearTimeout(localWatchdog);
+                localBlob = null;
+                if (data.video.status == "local") {
+                    postToPlayer({ type: "export-cancel" });
+                }
                 if (recapVideoBusy(data.video) && data.video.job) {
                     mensa.api(videoBase + "/" + data.video.job, { method: "DELETE" }).catch(() => {});
                 }
@@ -606,7 +777,9 @@ function recapPage(route) {
                             {
                                 type: "button",
                                 className: "btn sm outline",
-                                disabled: () => data.isLoading,
+                                // mentre il video si fa nel browser il lettore
+                                // non si ricarica: export.js lo sta usando
+                                disabled: () => data.isLoading || data.video.status == "local",
                                 onclick: () => load(),
                             },
                             t.i({ className: "ri-refresh-line", ariaHidden: true }),
@@ -637,9 +810,15 @@ function recapPage(route) {
                     { className: "mensa-recap-layout", hidden: () => !data.recap },
                     t.div(
                         { className: "mensa-recap-stage-col" },
-                        t.div({ className: "mensa-recap-frame-box" }, iframe),
+                        t.div(
+                            { className: () => "mensa-recap-frame-box" + (data.video.status == "local" ? " mensa-recap-exporting" : "") },
+                            iframe,
+                            // durante l'esportazione il lettore non si tocca:
+                            // lo pilota export.js
+                            t.div({ className: "mensa-recap-export-veil", hidden: () => data.video.status != "local" }),
+                        ),
                         recapControls(data, command),
-                        recapVideoBox(data, uid, { start: videoStart, cancel: videoCancel }),
+                        recapVideoBox(data, uid, { start: videoStart, cancel: videoCancel, download: localDownload, share: localShare }),
                     ),
                     t.div({ className: "mensa-recap-data-col" }, () => data.recap ? recapDataCard(data, command, fixture) : null),
                 ),
@@ -669,6 +848,8 @@ function recapPlayerDoc() {
 <script src="stamps.js"></script>
 <script src="recap.js"></script>
 <script src="player.js"></script>
+<script src="vendor/mp4-muxer.js"></script>
+<script src="export.js"></script>
 </body>
 </html>`;
 }
@@ -842,6 +1023,7 @@ function recapControls(data, command) {
             className: "btn sm circle transparent secondary",
             ariaLabel: label,
             ariaDescription: app.attrs.tooltip(label, "top"),
+            disabled: () => data.video.status == "local",
             onclick,
             ...extra,
         },
@@ -855,6 +1037,7 @@ function recapControls(data, command) {
             {
                 type: "button",
                 className: "btn sm outline mensa-recap-play",
+                disabled: () => data.video.status == "local",
                 onclick: () => command("toggle"),
             },
             t.i({ className: () => data.playerState.ended ? "ri-replay-line" : data.playerState.paused ? "ri-play-line" : "ri-pause-line", ariaHidden: true }),
@@ -883,16 +1066,105 @@ function recapVideoIdle() {
     return {
         job: "", status: "", position: 0, done: 0, total: 0, percent: 0,
         error: "", unavailable: false, fileName: "", size: 0, downloading: false, downloaded: false,
+        // nel browser (status "local" e "local-ready")
+        mode: "", reason: "", phase: "", paused: false, eta: -1, seconds: 0, elapsed: 0, mime: "", canShare: false,
+        // perche` il video lo fa il server invece del browser
+        note: "", noteDetail: "",
     };
 }
 
 // Un video e` in lavorazione: niente secondo clic.
 function recapVideoBusy(v) {
-    return v.status == "starting" || v.status == "queued" || v.status == "running" || v.downloading;
+    return v.status == "starting" || v.status == "queued" || v.status == "running" || v.status == "local" || v.downloading;
 }
 
 function recapVideoMB(bytes) {
     return (bytes / 1024 / 1024).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " MB";
+}
+
+// Durata in parole corte: "45 s", "1 min 5 s".
+function recapVideoSecs(s) {
+    s = Math.max(0, Math.round(s));
+    if (s < 60) {
+        return s + " s";
+    }
+    return Math.floor(s / 60) + " min" + (s % 60 ? " " + (s % 60) + " s" : "");
+}
+
+// Stato dell'esportazione nel browser.
+function recapVideoLocalStatus(x, handlers) {
+    let line;
+    if (x.phase == "prepare" || !x.mode) {
+        line = "Preparo il video su questo dispositivo…";
+    } else if (x.phase == "audio") {
+        line = "Preparo la musica…";
+    } else if (x.phase == "finish") {
+        line = "Chiudo il file…";
+    } else if (x.paused) {
+        line = `In pausa al ${x.percent}%: riprende quando torni su questa pagina`;
+    } else {
+        line = `Genero il video su questo dispositivo: ${x.percent}%`;
+    }
+    const realtime = x.mode == "realtime";
+    return t.div(
+        { className: "mensa-recap-video-status" },
+        t.div(
+            { className: "mensa-recap-video-line" },
+            t.span({ className: "txt-hint" }, line),
+            t.button(
+                { type: "button", className: "btn xs transparent secondary", onclick: () => handlers.cancel() },
+                t.span({ className: "txt" }, "Annulla"),
+            ),
+        ),
+        t.div(
+            { className: "mensa-recap-video-bar", role: "progressbar", ariaValueMin: 0, ariaValueMax: 100, ariaValueNow: x.percent },
+            t.i({ style: `width: ${x.percent}%` }),
+        ),
+        x.eta >= 0 && !x.paused && x.phase != "finish"
+            ? t.div({ className: "mensa-recap-video-sub txt-hint" }, `Circa ${recapVideoSecs(x.eta)} alla fine`)
+            : null,
+        t.div(
+            { className: "mensa-recap-video-keep" },
+            t.i({ className: "ri-smartphone-line", ariaHidden: true }),
+            t.span(null, realtime
+                ? "Tieni aperta la pagina e lo schermo acceso: il video si registra in tempo reale e se cambi app si interrompe."
+                : "Tieni aperta la pagina e lo schermo acceso."),
+        ),
+    );
+}
+
+// Video fatto nel browser: pronto, da scaricare o condividere.
+function recapVideoLocalReady(x, handlers) {
+    return t.div(
+        { className: "mensa-recap-video-status mensa-recap-video-ready" },
+        t.div(
+            { className: "mensa-recap-video-ready-title" },
+            t.i({ className: "ri-checkbox-circle-line txt-success", ariaHidden: true }),
+            t.strong(null, "Video pronto"),
+            t.span({ className: "txt-hint" }, `${recapVideoMB(x.size)} · ${recapVideoSecs(x.seconds)}`),
+        ),
+        t.div(
+            { className: "mensa-recap-video-ready-btns" },
+            t.button(
+                { type: "button", className: "btn sm expanded", onclick: () => handlers.download() },
+                t.i({ className: "ri-download-line", ariaHidden: true }),
+                t.span({ className: "txt" }, "Scarica"),
+            ),
+            x.canShare
+                ? t.button(
+                    { type: "button", className: "btn sm outline expanded", onclick: () => handlers.share() },
+                    t.i({ className: "ri-share-line", ariaHidden: true }),
+                    t.span({ className: "txt" }, "Condividi"),
+                )
+                : null,
+        ),
+        t.div(
+            { className: "mensa-recap-video-sub txt-hint" },
+            (x.downloaded ? `Scaricato: ${x.fileName}. ` : x.fileName + " · ")
+            + (x.mode == "realtime" ? "registrato in tempo reale" : "fatto su questo dispositivo")
+            + (x.elapsed ? ` in ${recapVideoSecs(x.elapsed)}` : ""),
+        ),
+    );
 }
 
 // Pulsante "Scarica video" con la spunta della musica, e sotto lo stato del
@@ -927,8 +1199,29 @@ function recapVideoBox(data, uid, handlers) {
         ),
         () => {
             const x = v();
+            if (!x.note) {
+                return null;
+            }
+            return t.div(
+                { className: "mensa-recap-video-note" },
+                t.i({ className: "ri-server-line", ariaHidden: true }),
+                t.span(
+                    null,
+                    x.note,
+                    x.noteDetail ? t.small({ className: "txt-hint" }, " (" + x.noteDetail.replace(/\.$/, "") + ")") : null,
+                ),
+            );
+        },
+        () => {
+            const x = v();
             if (!x.status) {
                 return null;
+            }
+            if (x.status == "local") {
+                return recapVideoLocalStatus(x, handlers);
+            }
+            if (x.status == "local-ready") {
+                return recapVideoLocalReady(x, handlers);
             }
             if (x.status == "starting") {
                 return t.div({ className: "mensa-recap-video-status txt-hint" }, t.span({ className: "loader sm" }), " Preparo il video…");

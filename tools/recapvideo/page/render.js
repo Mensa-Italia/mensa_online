@@ -2,7 +2,9 @@
    immagini dei timbri dal server interno di tools/recapvideo, prepara il
    motore (RecapEngine, lo stesso del lettore della dashboard) e lo dice a Go
    con window.recapReady. Poi Go porta il motore su ogni fotogramma con
-   RecapEngine.seekTo(t) e fotografa la pagina: qui non c'e` nessun orologio. */
+   RecapEngine.seekTo(t) e fotografa la pagina: qui non c'e` nessun orologio.
+   seekTo disegna tutto sul canvas del motore (RecapEngine.canvas), che il
+   palco ridotto mostra pixel per pixel (540 CSS px a fattore di scala 2). */
 (() => {
   'use strict';
   // Il palco e` 1080x1920: lo si riduce alla finestra (540x960), e Chromium
@@ -21,8 +23,16 @@
     }
     const out = await RecapEngine.init(recap, images);
     await document.fonts.ready;
-    // per sicurezza anche le immagini aggiunte dopo (loghi): tutte complete
-    await Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); }))));
+    // Il motore disegna su canvas e aspetta da se' immagini e loghi; qui si
+    // ricontrollano solo per dirlo a Go: un timbro la cui immagine non si
+    // carica esce disegnato (ripiego), non rotto.
+    const broken = [];
+    await Promise.all(Object.values(images).map((u) => new Promise((r) => {
+      const im = new Image();
+      im.onload = () => { if (!im.naturalWidth) broken.push(u); r(); };
+      im.onerror = () => { broken.push(u); r(); };
+      im.src = u;
+    })));
     return {
       total: out.total,
       slides: out.slides.map((s) => s.key),
@@ -31,7 +41,7 @@
       // Non basta document.fonts.check: senza nessun @font-face (CSS non
       // arrivato) risponde true.
       fonts: ['GothamBlack', 'GothamMedium'].every((f) => [...document.fonts].some((ff) => ff.family.replace(/["']/g, '') === f && ff.status === 'loaded')),
-      brokenImages: [...document.images].filter((im) => !im.naturalWidth).map((im) => im.src),
+      brokenImages: broken,
     };
   })();
   // l'errore arriva a Go quando aspetta recapReady, non come errore non gestito
