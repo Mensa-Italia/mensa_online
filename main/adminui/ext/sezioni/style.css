@@ -1,0 +1,280 @@
+/* Pagina "Sezioni": usa le variabili CSS di PocketBase cosi` segue tema
+   chiaro/scuro e colore d'accento. */
+
+/* .wrapper e` largo var(--wrapperWidth), 840px: le tabelle qui ne vogliono di piu` */
+.page-mensa-offices .wrapper {
+    width: 1280px;
+    max-width: 100%;
+}
+
+.mensa-office-item {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    line-height: 1.3;
+}
+
+.mensa-warn-icon {
+    flex-shrink: 0;
+    color: var(--warningColor);
+}
+
+.mensa-table-wrap {
+    width: 100%;
+    overflow: auto;
+    table {
+        min-width: 100%;
+    }
+    td,
+    th {
+        white-space: nowrap;
+    }
+    td.mensa-notes {
+        white-space: normal;
+        min-width: 160px;
+    }
+}
+
+.mensa-scroll-y {
+    max-height: 520px;
+    thead.sticky th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+}
+
+.mensa-offices-table tr.handle {
+    cursor: pointer;
+    &:hover td,
+    &:focus-visible td {
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+tr.mensa-past td {
+    color: var(--surfaceTxtHintColor);
+}
+
+.mensa-overview-head,
+.mensa-wrap-row {
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.mensa-rank,
+.mensa-last-change {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+
+.mensa-inline,
+.mensa-labels {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.mensa-delta {
+    font-size: var(--smFontSize);
+    font-weight: 600;
+    &.up {
+        color: var(--successColor);
+    }
+    &.down {
+        color: var(--dangerColor);
+    }
+}
+
+.mensa-record-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--smFontSize);
+    text-decoration: none;
+    &:hover {
+        color: var(--surfaceTxtColor);
+        text-decoration: underline;
+    }
+}
+
+.mensa-office-head {
+    display: flex;
+    align-items: center;
+    gap: var(--smSpacing);
+    h5 {
+        margin: 0 0 4px;
+    }
+}
+
+.mensa-office-logo {
+    flex-shrink: 0;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    border-radius: var(--lgBorderRadius);
+    background: #fff;
+    &.empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.8em;
+        color: var(--surfaceTxtHintColor);
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+.mensa-office-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+}
+
+.mensa-warnings {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.mensa-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+}
+
+.mensa-kpi {
+    padding: 10px var(--smSpacing);
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+}
+
+.mensa-kpi-value {
+    font-size: 1.35em;
+    font-weight: 600;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+}
+
+.mensa-kpi-label {
+    font-size: var(--smFontSize);
+    color: var(--surfaceTxtHintColor);
+}
+
+.mensa-overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--smSpacing);
+}
+
+.mensa-card {
+    padding: var(--smSpacing);
+    border: 1px solid var(--surfaceAlt2Color);
+    border-radius: var(--lgBorderRadius);
+}
+
+.mensa-rank-big {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+    strong {
+        font-size: 1.6em;
+    }
+}
+
+.mensa-mini-table {
+    td {
+        height: auto;
+        padding: 5px 10px;
+    }
+    tr.mensa-current td {
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+.mensa-plain-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    li {
+        padding: 3px 0;
+    }
+}
+
+.mensa-pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.mensa-chip-filter {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.mensa-export-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    .field {
+        width: auto;
+        min-width: 180px;
+    }
+}
+
+.mensa-welcome summary {
+    cursor: pointer;
+}
+
+.mensa-bar-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 160px;
+    height: 22px;
+}
+
+.mensa-bar {
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    border-radius: 3px;
+    background: var(--primaryColor, var(--infoColor));
+    opacity: 0.18;
+}
+
+.mensa-bar-value {
+    position: relative;
+    padding-left: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.mensa-linktree {
+    margin: 0;
+    padding-left: 0;
+    list-style: none;
+    ul {
+        list-style: none;
+        padding-left: 22px;
+        border-left: 2px solid var(--surfaceAlt2Color);
+        margin: 4px 0 4px 6px;
+    }
+}
+
+.mensa-link-item {
+    padding: 4px 0;
+    > .mensa-record-link {
+        margin-left: 8px;
+    }
+    &.inactive > :first-child {
+        opacity: 0.55;
+        text-decoration: line-through;
+    }
+}
