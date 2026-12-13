@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"mensadb/tools/search"
+	"sync"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -36,7 +37,10 @@ func Run(app core.App) {
 	// Use errgroup to fan out count operations in parallel
 	eg, _ := errgroup.WithContext(context.Background())
 
-	// Store results to avoid concurrent map writes
+	// Risultati scritti dalle goroutine: la mappa va protetta, errgroup non
+	// serializza niente e una scrittura concorrente su una mappa fa
+	// crashare l'intero processo.
+	var mu sync.Mutex
 	results := make(map[string]struct {
 		pbCount    int64
 		bleveCount uint64
@@ -62,11 +66,12 @@ func Run(app core.App) {
 				return nil // Continue with other types
 			}
 
-			// Store result (safe because errgroup ensures sequential access)
+			mu.Lock()
 			results[col] = struct {
 				pbCount    int64
 				bleveCount uint64
 			}{pbCount, bleveCount}
+			mu.Unlock()
 
 			return nil
 		})

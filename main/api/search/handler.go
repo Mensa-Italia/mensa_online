@@ -211,6 +211,12 @@ func searchHandler(e *core.RequestEvent) error {
 				if !ok {
 					continue
 				}
+				// FindRecordsByIds ignora le regole delle collection: i
+				// documenti nascosti (la listRule di documents chiede
+				// hidden = false) restano nell'indice ma non devono uscire.
+				if typ == "document" && rec.GetBool("hidden") {
+					continue
+				}
 				score := h.Score
 				if typ == "document" {
 					score = applyRecencyBoost(score, rec.GetDateTime("created").Time(), now)
