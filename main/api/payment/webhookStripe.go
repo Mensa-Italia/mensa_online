@@ -33,6 +33,9 @@ func webhookStripe(e *core.RequestEvent) error {
 		paymentIntent := event.Data.Object
 		records, err := e.App.FindAllRecords("payments", dbx.NewExp("stripe_code = {:id}", dbx.Params{"id": paymentIntent["id"]}))
 		if err != nil {
+			// Stripe riprovera`: il nuovo tentativo non deve risultare
+			// gia` elaborato, altrimenti il pagamento resta fermo.
+			dbtools.UnmarkWebhookEvent(e.App, "stripe", event.ID)
 			return err
 		}
 		if len(records) == 0 {
@@ -42,6 +45,8 @@ func webhookStripe(e *core.RequestEvent) error {
 		record.Set("status", paymentIntent["status"])
 		err = e.App.Save(record)
 		if err != nil {
+			e.App.Logger().Error("stripe webhook: salvataggio pagamento fallito", "event_id", event.ID, "payment", record.Id, "err", err)
+			dbtools.UnmarkWebhookEvent(e.App, "stripe", event.ID)
 			return e.String(http.StatusInternalServerError, "Error saving payment")
 		}
 	}

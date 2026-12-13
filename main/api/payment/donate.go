@@ -1,12 +1,15 @@
 package payment
 
 import (
+	"errors"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/stripe/stripe-go/v81"
 	"mensadb/tools/dbtools"
 	"mensadb/tools/payment"
 	"strconv"
 )
+
+var errNoDefaultPaymentMethod = errors.New("il socio non ha un metodo di pagamento predefinito")
 
 func donateHandler(e *core.RequestEvent) error {
 	isLogged, authUser := dbtools.UserIsLoggedIn(e)
@@ -24,7 +27,12 @@ func donateHandler(e *core.RequestEvent) error {
 		return e.String(400, "Invalid amount")
 	}
 
-	_, paymentIntent, _ := createPayment(e.App, authUser.Id, int(intAmount))
+	_, paymentIntent, err := createPayment(e.App, authUser.Id, int(intAmount))
+	if err != nil {
+		// La risposta resta quella di sempre (200 con null) per non cambiare
+		// il contratto con l'app, ma l'errore non sparisce piu` nel nulla.
+		e.App.Logger().Error("donazione: creazione pagamento fallita", "user", authUser.Id, "err", err)
+	}
 
 	return e.JSON(200, paymentIntent)
 }
@@ -59,6 +67,11 @@ func stripeCreatePaymentIntent(app core.App, userId string, amount int64) (*stri
 	customer, err := payment.GetClient().Customers.Get(customerId, nil)
 	if err != nil {
 		return nil, err
+	}
+	// Un socio senza metodo di pagamento predefinito mandava in panic la
+	// richiesta: ora e` un errore normale.
+	if customer.InvoiceSettings == nil || customer.InvoiceSettings.DefaultPaymentMethod == nil {
+		return nil, errNoDefaultPaymentMethod
 	}
 	params := &stripe.PaymentIntentParams{
 		Amount:      stripe.Int64(amount),

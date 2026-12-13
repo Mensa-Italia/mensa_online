@@ -36,3 +36,17 @@ func MarkWebhookEventProcessed(app core.App, provider, eventID string) bool {
 	}
 	return true
 }
+
+// UnmarkWebhookEvent annulla MarkWebhookEventProcessed: va chiamata quando
+// l'elaborazione fallisce e si risponde con un errore, cosi` il nuovo
+// tentativo del provider non viene scartato come duplicato.
+func UnmarkWebhookEvent(app core.App, provider, eventID string) {
+	if eventID == "" {
+		return
+	}
+	if _, err := app.DB().NewQuery(
+		"DELETE FROM " + processedWebhookCollection + " WHERE provider = {:p} AND event_id = {:e}",
+	).Bind(dbx.Params{"p": provider, "e": eventID}).Execute(); err != nil {
+		app.Logger().Error("webhook idempotency: unmark failed", "provider", provider, "event_id", eventID, "err", err)
+	}
+}
