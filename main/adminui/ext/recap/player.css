@@ -56,7 +56,11 @@ html, body { background: #0B2257; overflow: hidden; }
 #progress > div > i { display: block; height: 100%; width: 100%; background: #fff; transform-origin: 0 0; }
 
 /* lettore in tempo reale */
-body { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* pan-y: su un telefono il lettore occupa quasi tutto lo schermo, e con
+   touch-action none trascinare il dito li` sopra non scorreva piu` la pagina
+   (la scheda Dati restava irraggiungibile). Il tocco e la pressione lunga
+   continuano a funzionare; uno scorrimento annulla il tocco in corso. */
+body { position: fixed; inset: 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #stage { position: absolute; left: 0; top: 0; cursor: pointer; }
 
 /* immagine vera del timbro sul tassello di carta: il bianco del fondo

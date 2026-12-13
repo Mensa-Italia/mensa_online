@@ -2,8 +2,15 @@
    chiaro/scuro e colore d'accento. Gli stili del lettore sono in player.css
    e valgono solo dentro il suo iframe. */
 
+/* Come le altre pagine larghe (pagamenti, sezioni): larghezza piena fino a
+   1280 px, ma mai piu` dello schermo. Con il solo max-width: 1280px si
+   toglieva il max-width: 100% che PocketBase da` a .wrapper, e la pagina
+   restava larga 840 px anche su un telefono: scorreva di lato e il lettore,
+   centrato in quella larghezza, finiva quasi tutto fuori dallo schermo. */
 .page-mensa-recap .mensa-recap-wrapper {
-    max-width: 1280px;
+    width: 1280px;
+    max-width: 100%;
+    min-width: 0;
 }
 
 /* sidebar */
@@ -127,9 +134,14 @@
     .mensa-recap-data-col {
         min-width: 0;
     }
+    /* Largo quanto lo schermo, ma non piu` alto dello spazio sotto
+       l'intestazione: cosi` su un telefono il lettore si vede tutto insieme
+       ai suoi comandi. In orizzontale lo schermo e` troppo basso per farlo
+       stare: resta leggibile (240 px) e si scorre. */
     .mensa-recap-frame-box {
         height: auto;
-        width: min(100%, 420px);
+        width: min(100%, 420px, max(240px, calc((100vh - 205px) * 9 / 16)));
+        width: min(100%, 420px, max(240px, calc((100dvh - 205px) * 9 / 16)));
     }
 }
 
