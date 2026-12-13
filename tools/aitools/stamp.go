@@ -68,7 +68,28 @@ func GenerateStampPrompt(stampDescription string) string {
 	return gjson.ParseBytes([]byte(result.Text())).Get("json").String()
 }
 
+// Colori dell'inchiostro dei timbri.
+var (
+	InkBlack = color.NRGBA{0, 0, 0, 255}
+	// InkRed e` il rosso dei timbri nazionali.
+	InkRed = color.NRGBA{255, 0, 0, 255}
+	// InkGold e` l'oro dei timbri internazionali (eventi aperti ai soci di
+	// altri Mensa o tenuti da Mensa Italia all'estero).
+	InkGold = color.NRGBA{212, 175, 55, 255}
+)
+
+// GenerateStamp genera un timbro nero, o rosso se makeitred.
 func GenerateStamp(prompt string, makeitred bool) ([]byte, error) {
+	ink := InkBlack
+	if makeitred {
+		ink = InkRed
+	}
+	return GenerateStampWithInk(prompt, ink)
+}
+
+// GenerateStampWithInk genera un timbro con l'inchiostro dato: la parte
+// scura dell'immagine diventa ink, quella chiara trasparente.
+func GenerateStampWithInk(prompt string, ink color.NRGBA) ([]byte, error) {
 	newPrompt := GenerateStampPrompt(prompt)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -88,6 +109,21 @@ func GenerateStamp(prompt string, makeitred bool) ([]byte, error) {
 		return nil, err
 	}
 
+	newImg := recolorStamp(img, ink)
+
+	var buffer bytes.Buffer
+	if err := png.Encode(&buffer, newImg); err != nil {
+		return nil, err
+	}
+
+	return buffer.Bytes(), nil
+
+}
+
+// recolorStamp trasforma il disegno in inchiostro ink su sfondo trasparente:
+// l'opacita` di ogni pixel viene dalla sua luminosita`, invertita se lo
+// sfondo e` chiaro.
+func recolorStamp(img image.Image, ink color.NRGBA) *image.NRGBA {
 	bounds := img.Bounds()
 	newImg := image.NewNRGBA(bounds)
 	isImageWhite, _ := isImageMostlyWhite(img)
@@ -97,25 +133,15 @@ func GenerateStamp(prompt string, makeitred bool) ([]byte, error) {
 			r, g, b, _ := pixel.RGBA()
 			brightness := (r + g + b) / 3 >> 8
 
-			redVal := uint8(0)
-			if makeitred {
-				redVal = uint8(255)
-			}
+			alpha := uint8(brightness)
 			if isImageWhite {
-				newImg.SetNRGBA(x, y, color.NRGBA{redVal, uint8(0), uint8(0), uint8(255 - brightness)})
-			} else {
-				newImg.SetNRGBA(x, y, color.NRGBA{redVal, uint8(0), uint8(0), uint8(brightness)})
+				alpha = uint8(255 - brightness)
 			}
+			newImg.SetNRGBA(x, y, color.NRGBA{ink.R, ink.G, ink.B, alpha})
 		}
 	}
 
-	var buffer bytes.Buffer
-	if err := png.Encode(&buffer, newImg); err != nil {
-		return nil, err
-	}
-
-	return buffer.Bytes(), nil
-
+	return newImg
 }
 
 func isImageMostlyWhite(img image.Image) (bool, error) {

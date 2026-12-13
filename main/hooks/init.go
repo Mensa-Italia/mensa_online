@@ -1,13 +1,10 @@
 package hooks
 
 import (
-	"log"
-	"mensadb/tools/aitools"
+	"mensadb/tools/stamps"
 	"strings"
 
-	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/filesystem"
 )
 
 func Load(app core.App) {
@@ -134,41 +131,21 @@ func Load(app core.App) {
 	app.OnRecordAfterUpdateSuccess("podcast_episodes_transcript").BindFunc(reindexParentEpisode)
 }
 
+// StampUpdateImageAsync rigenera l'immagine di un timbro quando nella
+// descrizione compare il tag [UPDATE] (il tag viene tolto). Stessa logica del
+// tasto "Rigenera immagine" della dashboard: vedi stamps.Regenerate.
 func StampUpdateImageAsync(e *core.RecordEvent) error {
 	record := e.Record
 
+	if !strings.Contains(record.GetString("description"), "[UPDATE]") {
+		return e.Next()
+	}
+
 	go func(e *core.RecordEvent) {
 		defer recoverAsyncHook(e.App, "StampUpdateImageAsync")
-		if strings.Contains(record.GetString("description"), "[UPDATE]") {
-			descriptionToUse := strings.TrimSpace(strings.ReplaceAll(record.GetString("description"), "[UPDATE]", ""))
-			makeItRed := false
-
-			records, _ := e.App.FindRecordsByFilter("events", "name ~ {:name}", "-created", 1, 0, dbx.Params{"name": descriptionToUse})
-			if len(records) > 0 {
-				eventRecord := records[0]
-				descriptionToUse = eventRecord.GetString("name") + "\n\n\n" + eventRecord.GetString("description")
-				makeItRed = eventRecord.GetBool("is_national")
-			}
-			// Generazione dell'immagine del timbro
-			geminiImage, err := aitools.GenerateStamp(descriptionToUse, makeItRed)
-			if err != nil {
-				// Log dell'errore nella generazione dello stamp
-				log.Printf("Errore nella generazione dello stamp: %v", err)
-				return
-			}
-			fileImage, err := filesystem.NewFileFromBytes(geminiImage, "stamp.png")
-			if err != nil {
-				log.Printf("Errore nella creazione del file immagine: %v", err)
-				return
-			}
-			record.Set("image", fileImage)
-
-			record.Set("description", strings.TrimSpace(strings.ReplaceAll(record.GetString("description"), "[UPDATE]", "")))
-
-			if err := e.App.Save(record); err != nil {
-				e.App.Logger().Error("save record failed", "collection", record.Collection().Name, "id", record.Id, "err", err)
-			}
-
+		record.Set("description", strings.TrimSpace(strings.ReplaceAll(record.GetString("description"), "[UPDATE]", "")))
+		if _, err := stamps.Regenerate(e.App, record, ""); err != nil {
+			e.App.Logger().Error("rigenerazione timbro fallita", "id", record.Id, "err", err)
 		}
 	}(e)
 

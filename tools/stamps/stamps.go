@@ -7,6 +7,7 @@ package stamps
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"mensadb/tools/aitools"
 
@@ -20,6 +21,39 @@ import (
 // I QR gia` stampati puntano qui, quindi non dipende dall'ambiente.
 const PublicBaseURL = "https://svc.mensa.it"
 
+// Ink e` il colore dell'inchiostro del timbro.
+type Ink string
+
+const (
+	InkBlack Ink = "black" // timbro locale
+	InkRed   Ink = "red"   // timbro nazionale
+	InkGold  Ink = "gold"  // timbro internazionale
+)
+
+// Valid dice se ink e` uno dei colori previsti.
+func (i Ink) Valid() bool {
+	return i == InkBlack || i == InkRed || i == InkGold
+}
+
+func (i Ink) color() color.NRGBA {
+	switch i {
+	case InkRed:
+		return aitools.InkRed
+	case InkGold:
+		return aitools.InkGold
+	default:
+		return aitools.InkBlack
+	}
+}
+
+// InkForEvent e` il colore che un evento ha di default: rosso se nazionale.
+func InkForEvent(isNational bool) Ink {
+	if isNational {
+		return InkRed
+	}
+	return InkBlack
+}
+
 // Created e` il risultato di Create.
 type Created struct {
 	Stamp *core.Record
@@ -31,7 +65,7 @@ type Created struct {
 // la descrizione data e gli associa un codice segreto nuovo.
 //
 // La generazione puo` durare qualche decina di secondi.
-func Create(app core.App, prompt, description string, isNational bool) (*Created, error) {
+func Create(app core.App, prompt, description string, ink Ink) (*Created, error) {
 	stampCollection, err := app.FindCollectionByNameOrId("stamp")
 	if err != nil {
 		return nil, fmt.Errorf("collection stamp: %w", err)
@@ -41,9 +75,9 @@ func Create(app core.App, prompt, description string, isNational bool) (*Created
 		return nil, fmt.Errorf("collection stamp_secret: %w", err)
 	}
 
-	image, err := aitools.GenerateStamp(prompt, isNational)
+	image, err := generateImage(prompt, ink)
 	if err != nil {
-		return nil, fmt.Errorf("generazione immagine: %w", err)
+		return nil, err
 	}
 	file, err := filesystem.NewFileFromBytes(image, "stamp.png")
 	if err != nil {
@@ -73,6 +107,16 @@ func Create(app core.App, prompt, description string, isNational bool) (*Created
 	}
 
 	return &Created{Stamp: stamp, Code: secret.GetString("code"), Image: image}, nil
+}
+
+// generateImage e` una variabile per poterla sostituire nei test, dove Gemini
+// non c'e`.
+var generateImage = func(prompt string, ink Ink) ([]byte, error) {
+	img, err := aitools.GenerateStampWithInk(prompt, ink.color())
+	if err != nil {
+		return nil, fmt.Errorf("generazione immagine: %w", err)
+	}
+	return img, nil
 }
 
 // FindCode restituisce il codice segreto del timbro, "" se non ne ha.

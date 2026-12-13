@@ -46,4 +46,5 @@ func Register(se *core.ServeEvent) {
 	g := se.Router.Group("/api/admin").Bind(apis.RequireSuperuserAuth())
 	g.POST("/stamps", createStamp)
 	g.GET("/stamps/{id}", getStamp)
+	g.POST("/stamps/{id}/regenerate", regenerateStamp)
 }

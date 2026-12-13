@@ -31,6 +31,23 @@ function errMessage(err, fallback) {
     return err?.response?.message || err?.message || fallback;
 }
 
+const INKS = [
+    { value: "black", label: "Nero", help: "Evento locale" },
+    { value: "red", label: "Rosso", help: "Evento nazionale" },
+    { value: "gold", label: "Oro", help: "Evento internazionale o all'estero" },
+];
+
+function defaultInk(event) {
+    return event?.is_national ? "red" : "black";
+}
+
+// Dalla ricerca della sidebar: un id di timbro, anche dentro a un link di
+// riscatto o di anteprima incollato (…/links/stamp/<id>:::<codice>).
+function extractStampId(q) {
+    const m = q.match(/links\/stamp\/([a-z0-9]{15})/i) || q.match(/^([a-z0-9]{15})(?::::|$)/i);
+    return m ? m[1] : "";
+}
+
 function formatDate(str) {
     if (!str) {
         return "";
@@ -47,6 +64,7 @@ function pageStamps(route) {
     const uid = "mensa_stamps_" + app.utils.randomString();
     const watchers = [];
     let searchTimeout;
+    let recentSearchTimeout;
 
     app.store.title = "Timbri";
 
@@ -59,16 +77,19 @@ function pageStamps(route) {
         selectedEvent: null,
         duplicates: [],
         description: "",
-        isNational: false,
+        ink: "black",
         isGenerating: false,
         errorMsg: "",
 
         // risultato (nuovo o esistente)
         result: null,
         isLoadingResult: false,
+        regenInk: "black",
+        isRegenerating: false,
 
         // sidebar
         recent: [],
+        recentSearch: "",
         isLoadingRecent: false,
 
         get canGenerate() {
@@ -81,8 +102,17 @@ function pageStamps(route) {
 
     async function loadRecent() {
         data.isLoadingRecent = true;
+        const q = data.recentSearch.trim();
+        let filter = "";
+        if (q) {
+            const id = extractStampId(q);
+            filter = id
+                ? app.pb.filter("id = {:id}", { id })
+                : app.pb.filter("description ~ {:q} || id = {:q}", { q });
+        }
         try {
             const list = await app.pb.collection("stamp").getList(1, 50, {
+                filter,
                 sort: "-created",
                 fields: "id,description,created",
                 requestKey: uid + "recent",
@@ -120,6 +150,7 @@ function pageStamps(route) {
     async function selectEvent(event) {
         data.selectedEvent = event;
         data.duplicates = [];
+        data.ink = defaultInk(event);
         if (!event) {
             return;
         }
@@ -150,8 +181,8 @@ function pageStamps(route) {
         data.result = null;
 
         const body = data.mode == "event"
-            ? { event_id: data.selectedEvent.id }
-            : { description: data.description.trim(), is_national: data.isNational };
+            ? { event_id: data.selectedEvent.id, ink: data.ink }
+            : { description: data.description.trim(), ink: data.ink };
 
         try {
             const res = await app.pb.send("/api/admin/stamps", {
@@ -160,12 +191,56 @@ function pageStamps(route) {
                 requestKey: null, // la generazione e` lenta: niente auto-cancel
             });
             data.result = res;
+            data.regenInk = res.ink || data.ink;
             data.isGenerating = false;
-            data.recent = [{ id: res.id, description: res.description, created: res.created }, ...data.recent];
+            if (!data.recentSearch.trim()) {
+                data.recent = [{ id: res.id, description: res.description, created: res.created }, ...data.recent];
+            }
             app.toasts.success?.("Timbro creato.");
         } catch (err) {
             data.isGenerating = false;
             data.errorMsg = errMessage(err, "Creazione del timbro non riuscita.");
+        }
+    }
+
+    function regenerateWithConfirm() {
+        const res = data.result;
+        if (!res || data.isRegenerating) {
+            return;
+        }
+        app.modals.confirm(
+            t.div(
+                { className: "txt-center" },
+                t.h6(null, "Rigenerare l'immagine di questo timbro?"),
+                t.p(
+                    { className: "txt-hint" },
+                    "L'immagine attuale viene sostituita e non si recupera. Codice, link e QR restano gli stessi.",
+                ),
+            ),
+            () => regenerate(res.id),
+            null,
+            { yesButton: "Rigenera", noButton: "Annulla" },
+        );
+    }
+
+    async function regenerate(id) {
+        data.isRegenerating = true;
+        data.errorMsg = "";
+        try {
+            const res = await app.pb.send("/api/admin/stamps/" + encodeURIComponent(id) + "/regenerate", {
+                method: "POST",
+                body: { ink: data.regenInk },
+                requestKey: null,
+            });
+            data.result = res;
+            data.regenInk = res.ink || data.regenInk;
+            data.isRegenerating = false;
+            app.toasts.success?.(
+                res.event_name ? `Immagine rigenerata dall'evento "${res.event_name}".` : "Immagine rigenerata dalla descrizione.",
+            );
+        } catch (err) {
+            data.isRegenerating = false;
+            data.errorMsg = errMessage(err, "Rigenerazione non riuscita.");
         }
     }
 
@@ -177,6 +252,7 @@ function pageStamps(route) {
                 requestKey: uid + "stamp",
             });
             app.store.title = data.result.description || "Timbro";
+            data.regenInk = data.result.ink || "black";
             data.isLoadingResult = false;
         } catch (err) {
             if (!err?.isAbort) {
@@ -199,6 +275,7 @@ function pageStamps(route) {
             className: "page page-mensa-stamps",
             onunmount: () => {
                 clearTimeout(searchTimeout);
+                clearTimeout(recentSearchTimeout);
                 app.pb.cancelRequest(uid + "recent");
                 app.pb.cancelRequest(uid + "events");
                 app.pb.cancelRequest(uid + "duplicates");
@@ -206,7 +283,10 @@ function pageStamps(route) {
                 watchers.forEach((w) => w?.unwatch());
             },
         },
-        recentSidebar(data, stampId),
+        recentSidebar(data, stampId, () => {
+            clearTimeout(recentSearchTimeout);
+            recentSearchTimeout = setTimeout(loadRecent, 300);
+        }),
         t.div(
             { className: "page-content full-height" },
             t.header(
@@ -259,7 +339,7 @@ function pageStamps(route) {
                         return t.div({ className: "block txt-center m-t-base" }, t.span({ className: "loader lg" }));
                     }
                     if (data.result) {
-                        return stampResult(data.result);
+                        return stampResult(data.result, data, regenerateWithConfirm);
                     }
                 },
             ),
@@ -267,9 +347,44 @@ function pageStamps(route) {
     );
 }
 
-function recentSidebar(data, activeId) {
+function recentSidebar(data, activeId, onsearch) {
     return app.components.pageSidebar(
         { className: "mensa-stamps-sidebar", widthHistoryKey: "mensaStampsSidebarWidth" },
+        t.div(
+            { className: "sidebar-search" },
+            t.div(
+                { className: "fields" },
+                t.div(
+                    { className: "field" },
+                    t.input({
+                        className: "p-r-5",
+                        type: "text",
+                        placeholder: "Cerca per nome, id o link…",
+                        value: () => data.recentSearch,
+                        oninput: (e) => {
+                            data.recentSearch = e.target.value;
+                            onsearch();
+                        },
+                    }),
+                ),
+                t.div(
+                    { className: "field addon p-l-0 p-r-5 gap-0" },
+                    t.button(
+                        {
+                            hidden: () => !data.recentSearch.length,
+                            type: "button",
+                            className: "btn sm circle transparent secondary",
+                            ariaDescription: app.attrs.tooltip("Pulisci", "left"),
+                            onclick: () => {
+                                data.recentSearch = "";
+                                onsearch();
+                            },
+                        },
+                        t.i({ className: "ri-close-line", ariaHidden: true }),
+                    ),
+                ),
+            ),
+        ),
         () => {
             if (data.isLoadingRecent && !data.recent.length) {
                 return t.div({ className: "sidebar-content txt-center" }, t.span({ className: "loader sm" }));
@@ -281,11 +396,14 @@ function recentSidebar(data, activeId) {
                 { className: "nav-group", open: true },
                 t.summary(
                     { tabIndex: -1, onfocusout: () => false, onclick: () => false, onkeyup: () => false },
-                    "Timbri recenti",
+                    () => data.recentSearch.trim() ? "Risultati" : "Timbri recenti",
                 ),
                 () => {
                     if (!data.isLoadingRecent && !data.recent.length) {
-                        return t.span({ className: "txt-hint p-5" }, "Nessun timbro.");
+                        return t.span(
+                            { className: "txt-hint p-5" },
+                            data.recentSearch.trim() ? "Nessun timbro trovato." : "Nessun timbro.",
+                        );
                     }
                     return data.recent.map((s) => {
                         return t.a(
@@ -307,6 +425,33 @@ function recentSidebar(data, activeId) {
     );
 }
 
+function inkPicker(getInk, setInk, label = "Colore del timbro") {
+    return t.div(
+        { className: "mensa-ink-picker" },
+        t.div({ className: "mensa-ink-label" }, label),
+        t.div(
+            { className: "mensa-ink-options", role: "radiogroup" },
+            INKS.map((opt) => {
+                return t.button(
+                    {
+                        type: "button",
+                        role: "radio",
+                        ariaChecked: () => getInk() == opt.value ? "true" : "false",
+                        className: () => `mensa-ink-option ${getInk() == opt.value ? "active" : ""}`,
+                        onclick: () => setInk(opt.value),
+                    },
+                    t.span({ className: `mensa-ink-dot ink-${opt.value}`, ariaHidden: true }),
+                    t.span(
+                        { className: "mensa-ink-txt" },
+                        t.strong(null, opt.label),
+                        t.small({ className: "txt-hint" }, opt.help),
+                    ),
+                );
+            }),
+        ),
+    );
+}
+
 function createForm(data, handlers) {
     return t.form(
         {
@@ -323,7 +468,10 @@ function createForm(data, handlers) {
                 {
                     type: "button",
                     className: () => `tab-item ${data.mode == "event" ? "active" : ""}`,
-                    onclick: () => (data.mode = "event"),
+                    onclick: () => {
+                        data.mode = "event";
+                        data.ink = defaultInk(data.selectedEvent);
+                    },
                 },
                 t.i({ className: "ri-calendar-event-line", ariaHidden: true }),
                 t.span({ className: "txt" }, "Da evento"),
@@ -332,7 +480,10 @@ function createForm(data, handlers) {
                 {
                     type: "button",
                     className: () => `tab-item ${data.mode == "free" ? "active" : ""}`,
-                    onclick: () => (data.mode = "free"),
+                    onclick: () => {
+                        data.mode = "free";
+                        data.ink = "black";
+                    },
                 },
                 t.i({ className: "ri-edit-line", ariaHidden: true }),
                 t.span({ className: "txt" }, "Descrizione libera"),
@@ -385,6 +536,7 @@ function eventFields(data, handlers) {
                 ),
             );
         },
+        () => data.selectedEvent ? inkPicker(() => data.ink, (v) => (data.ink = v)) : null,
         () => {
             if (!data.duplicates.length) {
                 return null;
@@ -466,25 +618,15 @@ function freeFields(data) {
                 oninput: (e) => (data.description = e.target.value),
             }),
         ),
-        t.div(
-            { className: "field" },
-            t.input({
-                id: "mensa-stamp-national",
-                type: "checkbox",
-                className: "switch",
-                checked: () => data.isNational,
-                onchange: (e) => (data.isNational = e.target.checked),
-            }),
-            t.label({ htmlFor: "mensa-stamp-national" }, "Timbro nazionale (inchiostro rosso)"),
-        ),
         t.p(
-            { className: "txt-hint txt-sm" },
+            { className: "txt-hint txt-sm m-t-5" },
             "Il testo è sia il prompt per l'immagine sia la descrizione salvata nel timbro.",
         ),
+        inkPicker(() => data.ink, (v) => (data.ink = v)),
     );
 }
 
-function stampResult(res) {
+function stampResult(res, data, onregenerate) {
     const links = [
         {
             label: "Link di riscatto",
@@ -540,7 +682,31 @@ function stampResult(res) {
             }
         },
         t.div(
-            { className: "mensa-stamp-links m-t-sm" },
+            {
+                className: "mensa-regen m-t-sm",
+                inert: () => data.isRegenerating,
+            },
+            inkPicker(() => data.regenInk, (v) => (data.regenInk = v), "Colore per la rigenerazione"),
+            t.div(
+                { className: "flex" },
+                t.p(
+                    { className: "txt-hint txt-sm m-r-auto" },
+                    "Se la descrizione corrisponde al nome di un evento, il prompt usa nome e descrizione dell'evento (come con [UPDATE]). Il colore preselezionato è quello rilevato dall'immagine attuale.",
+                ),
+                t.button(
+                    {
+                        type: "button",
+                        className: () => `btn outline expanded ${data.isRegenerating ? "loading" : ""}`,
+                        disabled: () => data.isRegenerating,
+                        onclick: onregenerate,
+                    },
+                    t.i({ className: "ri-refresh-line", ariaHidden: true }),
+                    t.span({ className: "txt" }, () => data.isRegenerating ? "Rigenerazione…" : "Rigenera immagine"),
+                ),
+            ),
+        ),
+        t.div(
+            { className: "mensa-stamp-links m-t-base" },
             links.filter((l) => !!l.value).map((l) => {
                 return t.div(
                     { className: "mensa-link" },
