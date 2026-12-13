@@ -1,0 +1,295 @@
+/* Pagina "Pagamenti": usa le variabili CSS di PocketBase cosi` segue tema
+   chiaro/scuro e colore d'accento. */
+
+.page-mensa-payments .wrapper {
+    width: 1280px;
+    max-width: 100%;
+}
+
+.mensa-pay-sidebar .nav-item {
+    gap: 8px;
+}
+
+.mensa-pay-sidebar-help {
+    padding: var(--smSpacing) 5px;
+    line-height: 1.4;
+}
+
+/* filtri */
+
+.mensa-pay-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    margin-bottom: var(--smSpacing);
+}
+
+.mensa-pay-filter {
+    width: auto;
+    min-width: 150px;
+    flex: 0 1 auto;
+    select,
+    input {
+        min-width: 0;
+    }
+}
+
+.mensa-pay-search {
+    flex: 1 1 260px;
+}
+
+.mensa-pay-reset {
+    min-width: 0;
+    align-self: center;
+}
+
+.mensa-pay-check {
+    width: auto;
+    gap: 8px;
+}
+
+/* riquadri con i totali: numero in evidenza, etichetta e dettaglio in
+   tono minore; il colore di stato e` solo un bordo a sinistra */
+
+.mensa-pay-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-bottom: var(--smSpacing);
+}
+
+.mensa-pay-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 10px var(--smSpacing);
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+    border-left: 3px solid var(--surfaceAlt3Color);
+    &.success {
+        border-left-color: var(--successColor);
+    }
+    &.warning {
+        border-left-color: var(--warningColor);
+    }
+    &.danger {
+        border-left-color: var(--dangerColor);
+    }
+}
+
+.mensa-pay-tile-label {
+    font-size: var(--smFontSize);
+    color: var(--surfaceTxtHintColor);
+}
+
+.mensa-pay-tile-value {
+    font-size: 1.35em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.mensa-pay-tile-sub {
+    font-size: var(--smFontSize);
+    color: var(--surfaceTxtHintColor);
+    line-height: 1.35;
+}
+
+/* tabelle */
+
+.mensa-pay-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.mensa-pay-table {
+    td,
+    th {
+        height: auto;
+        padding: 8px 10px;
+    }
+    td {
+        font-variant-numeric: tabular-nums;
+    }
+    code,
+    .label {
+        white-space: nowrap;
+    }
+}
+
+.mensa-pay-row {
+    cursor: pointer;
+    &:hover td {
+        background: var(--surfaceAlt1Color);
+    }
+}
+
+.mensa-pay-current td {
+    background: var(--surfaceAlt1Color);
+}
+
+.mensa-pay-user {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-width: 280px;
+    line-height: 1.3;
+}
+
+.mensa-pay-products {
+    max-width: 260px;
+}
+
+.mensa-pay-sev {
+    cursor: help;
+    gap: 3px;
+    &.danger {
+        background: var(--surfaceDangerColor);
+    }
+    &.warning {
+        background: var(--surfaceWarningColor);
+    }
+    &.info {
+        background: var(--surfaceInfoColor);
+    }
+}
+
+.mensa-pay-problems {
+    min-width: 280px;
+}
+
+.mensa-pay-problem {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    line-height: 1.4;
+    & + & {
+        margin-top: 4px;
+    }
+    &.danger i {
+        color: var(--dangerColor);
+    }
+    &.warning i {
+        color: var(--warningColor);
+    }
+    &.info i {
+        color: var(--infoColor);
+    }
+}
+
+.mensa-pay-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--smSpacing);
+    margin-top: var(--smSpacing);
+}
+
+/* pratica */
+
+.mensa-pay-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--smSpacing);
+}
+
+.mensa-pay-alert {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 0;
+}
+
+.mensa-pay-case-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: var(--smSpacing);
+    align-items: start;
+}
+
+.mensa-pay-case-grid > .mensa-pay-card {
+    margin-bottom: 0;
+}
+
+.mensa-pay-case > .mensa-pay-case-grid {
+    margin-bottom: var(--smSpacing);
+}
+
+.mensa-pay-card {
+    padding: var(--smSpacing) var(--spacing);
+    border: 1px solid var(--surfaceAlt2Color);
+    border-radius: var(--lgBorderRadius);
+    background: var(--surfaceColor);
+    min-width: 0;
+}
+
+.mensa-pay-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 var(--smSpacing);
+}
+
+.mensa-pay-subtitle {
+    font-size: var(--smFontSize);
+    font-weight: 600;
+    color: var(--surfaceTxtHintColor);
+    margin-bottom: 6px;
+}
+
+.mensa-pay-kv {
+    display: grid;
+    grid-template-columns: minmax(110px, max-content) 1fr;
+    gap: 6px 14px;
+    margin: 0;
+    dt {
+        color: var(--surfaceTxtHintColor);
+        font-size: var(--smFontSize);
+        line-height: 1.6;
+    }
+    dd {
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        line-height: 1.5;
+    }
+}
+
+.mensa-pay-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    code {
+        overflow-wrap: anywhere;
+    }
+}
+
+.mensa-pay-reclink {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: var(--smFontSize);
+    white-space: nowrap;
+}
+
+.mensa-pay-method {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.mensa-pay-pre {
+    margin: 0;
+    padding: 8px 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: var(--smFontSize);
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+}
