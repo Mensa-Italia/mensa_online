@@ -1,0 +1,225 @@
+/* Pagina "Sistema": usa le variabili CSS di PocketBase cosi` segue tema
+   chiaro/scuro e colore d'accento. */
+
+.page-mensa-system .wrapper {
+    width: 1400px;
+}
+
+.mensa-sys {
+    --sysOk: var(--successColor);
+    --sysWarn: var(--warningColor);
+    --sysError: var(--dangerColor);
+    --sysMuted: var(--surfaceAlt5Color);
+    --sysInfo: var(--infoColor);
+}
+
+/* riepilogo */
+.mensa-sys-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--smSpacing);
+}
+.mensa-sys-summary-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.mensa-sys-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 30px;
+    background: var(--surfaceAlt1Color);
+    border: 1px solid var(--surfaceAlt2Color);
+    > i {
+        font-size: 1.15em;
+    }
+    &.status-error { border-color: var(--sysError); background: var(--surfaceDangerColor); > i { color: var(--sysError); } }
+    &.status-warn { border-color: var(--sysWarn); background: var(--surfaceWarningColor); > i { color: var(--sysWarn); } }
+    &.status-ok > i { color: var(--sysOk); }
+    &.status-info > i { color: var(--sysInfo); }
+    &.status-unknown > i,
+    &.status-off > i { color: var(--surfaceTxtHintColor); }
+}
+
+/* gruppi */
+.mensa-sys-group {
+    margin-bottom: calc(var(--baseSpacing, 20px) * 1.5);
+}
+.mensa-sys-group-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+}
+.mensa-sys-group-badges {
+    display: inline-flex;
+    gap: 5px;
+    font-weight: normal;
+}
+.mensa-sys-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 12px;
+    align-items: start;
+}
+
+/* scheda */
+.mensa-sys-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: var(--lgBorderRadius, var(--borderRadius));
+    background: var(--surfaceColor);
+    border: 1px solid var(--surfaceAlt2Color);
+    border-left: 4px solid var(--sysMuted);
+    &.status-ok { border-left-color: var(--sysOk); }
+    &.status-warn { border-left-color: var(--sysWarn); }
+    &.status-error { border-left-color: var(--sysError); background: color-mix(in srgb, var(--surfaceDangerColor), var(--surfaceColor) 60%); }
+    &.status-info { border-left-color: var(--sysInfo); }
+}
+.mensa-sys-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.mensa-sys-icon {
+    font-size: 1.3em;
+    color: var(--surfaceTxtHintColor);
+    .status-ok & { color: var(--sysOk); }
+    .status-warn & { color: var(--sysWarn); }
+    .status-error & { color: var(--sysError); }
+    .status-info & { color: var(--sysInfo); }
+}
+.mensa-sys-card-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mensa-sys-reason {
+    margin: 0;
+    font-size: var(--smFontSize);
+    line-height: 1.45;
+}
+
+/* righe chiave/valore */
+.mensa-sys-rows,
+.mensa-sys-build {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: var(--smFontSize);
+}
+.mensa-sys-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 42%) 1fr;
+    gap: 10px;
+    padding: 2px 0;
+    border-top: 1px dashed var(--surfaceAlt2Color);
+    &:first-child {
+        border-top: 0;
+    }
+    &.is-error .mensa-sys-row-value a { color: var(--sysError); }
+    &.is-warn .mensa-sys-row-value a { color: var(--sysWarn); }
+    &.fact-warn .mensa-sys-row-value { color: var(--sysWarn); font-weight: 600; }
+    &.fact-error .mensa-sys-row-value { color: var(--sysError); font-weight: 600; }
+    &.fact-unknown .mensa-sys-row-value { color: var(--surfaceTxtHintColor); }
+}
+.mensa-sys-row-label {
+    color: var(--surfaceTxtHintColor);
+}
+.mensa-sys-row-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    code {
+        font-size: 0.95em;
+    }
+}
+.mensa-sys-log-err {
+    display: block;
+    margin-top: 3px;
+    padding: 4px 6px;
+    max-height: 6em;
+    overflow: auto;
+    white-space: pre-wrap;
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+    font-size: 0.9em;
+}
+
+.mensa-sys-card-foot {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 2px;
+}
+.mensa-sys-about {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--smFontSize);
+    > summary {
+        cursor: pointer;
+        color: var(--surfaceTxtHintColor);
+    }
+    > p {
+        margin: 5px 0 0;
+    }
+}
+.mensa-sys-links {
+    display: flex;
+    gap: 4px;
+    .btn.xs {
+        padding: 2px 6px;
+        min-height: 24px;
+        font-size: var(--smFontSize);
+    }
+}
+
+/* conteggi */
+.mensa-sys-counts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+}
+.mensa-sys-count {
+    display: block;
+    padding: 10px 12px;
+    border-radius: var(--borderRadius);
+    background: var(--surfaceAlt1Color);
+    color: inherit;
+    text-decoration: none;
+    a&:hover {
+        background: var(--surfaceAlt2Color);
+    }
+}
+.mensa-sys-count-value {
+    font-size: 1.5em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.mensa-sys-count-label {
+    font-size: var(--smFontSize);
+}
+
+/* tabelle */
+.mensa-sys-table {
+    td {
+        vertical-align: top;
+        overflow-wrap: anywhere;
+    }
+}
+
+.mensa-sys-build {
+    max-width: 760px;
+}
+
+.mensa-sys-problems > summary {
+    cursor: pointer;
+}
