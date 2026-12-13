@@ -1,0 +1,144 @@
+/* Pagina Configurazione: usa le variabili CSS di PocketBase, cosi` segue
+   tema chiaro/scuro e colore d'accento. */
+
+.page-mensa-config .wrapper {
+    max-width: 1000px;
+}
+
+.mensa-config-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--smSpacing) var(--spacing);
+    > .field {
+        width: auto;
+    }
+    .mensa-config-search {
+        flex: 1 1 280px;
+    }
+}
+
+.mensa-config-group {
+    margin-bottom: var(--spacing);
+}
+
+.mensa-config-group-header {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 10px;
+    h5 {
+        margin: 0;
+    }
+}
+
+.mensa-config-list {
+    border: 1px solid var(--surfaceAlt2Color);
+    border-radius: var(--borderRadius);
+}
+
+.mensa-config-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing);
+    padding: 14px var(--smSpacing);
+    border-bottom: 1px solid var(--surfaceAlt2Color);
+    &:last-child {
+        border-bottom: 0;
+    }
+    &.has-warning {
+        box-shadow: inset 3px 0 0 var(--warningColor);
+    }
+}
+
+.mensa-config-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.mensa-config-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.mensa-config-label {
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.mensa-config-key {
+    font-size: var(--smFontSize);
+    color: var(--surfaceTxtHintColor);
+    word-break: break-all;
+}
+
+.mensa-config-desc {
+    margin: 4px 0 2px;
+}
+
+.mensa-config-meta {
+    margin: 0;
+    font-size: var(--smFontSize);
+    code {
+        font-size: inherit;
+    }
+}
+
+.mensa-config-warning {
+    margin-top: var(--smSpacing);
+    min-height: 0;
+}
+
+.mensa-config-fixes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.mensa-config-control {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 2px;
+}
+
+.mensa-config-switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+    justify-content: flex-end;
+    .field {
+        width: auto;
+    }
+}
+
+.mensa-config-value {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: 300px;
+    > .field {
+        width: 100%;
+    }
+}
+
+.mensa-config-value-btns {
+    display: flex;
+    gap: 6px;
+}
+
+@media (max-width: 900px) {
+    .mensa-config-row {
+        flex-direction: column;
+    }
+    .mensa-config-control,
+    .mensa-config-value {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
