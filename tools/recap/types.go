@@ -185,7 +185,7 @@ type LocalGroup struct {
 	Attended int `json:"attended"`
 	// Cities raggruppa gli eventi per citta', dalla piu' attiva.
 	Cities []CityEvents `json:"cities"`
-	// TopPercent e' il gradino "Sei tra il N% dei soci piu' presenti": 10, 5
+	// TopPercent e' il gradino "Sei tra il N% dei soci con piu' timbri": 10, 5
 	// o 3. Zero se non spetta (meno di 3 timbri o socio nascosto).
 	TopPercent int `json:"top_percent"`
 }

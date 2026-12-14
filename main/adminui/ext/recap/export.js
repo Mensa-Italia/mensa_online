@@ -150,6 +150,65 @@
         return null;
     }
 
+    // La descrizione dell'AAC che il codificatore da` con il primo pacchetto
+    // (decoderConfig.description) dovrebbe essere l'AudioSpecificConfig, due
+    // byte per l'AAC-LC. Safari da` invece l'intero descrittore ES, quello
+    // che sta dentro la scatola esds (tag 0x03 > 0x04 > 0x05, e solo dentro
+    // lo 0x05 l'AudioSpecificConfig). Il multiplexer lo metteva cosi` com'e`
+    // nella sua esds, un descrittore dentro l'altro: il file dichiarava un
+    // audio "di tipo 0" che nessun lettore sa aprire, e il video fatto su
+    // iPhone risultava muto pur avendo dentro la musica. Qui si estrae
+    // l'AudioSpecificConfig vero; se la descrizione manca o non e` leggibile
+    // lo si ricostruisce da frequenza e canali (AAC-LC).
+    const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    function aacSpecificConfig(description, sampleRate, channels) {
+        let b = null;
+        if (description) {
+            b = description instanceof ArrayBuffer
+                ? new Uint8Array(description)
+                : new Uint8Array(description.buffer, description.byteOffset, description.byteLength);
+        }
+        // un descrittore MPEG-4: tag, lunghezza a 7 bit per byte, contenuto
+        const read = (p) => {
+            const tag = b[p++];
+            let len = 0, c;
+            do { c = b[p++]; len = (len << 7) | (c & 0x7f); } while (c & 0x80 && p < b.length);
+            return { tag, len, at: p };
+        };
+        if (b && b.length > 5 && b[0] === 0x03) {
+            try {
+                const es = read(0);
+                let p = es.at + 2;                 // ES_ID
+                const flags = b[p++];
+                if (flags & 0x80) p += 2;          // dependsOn_ES_ID
+                if (flags & 0x40) p += 1 + b[p];   // URL
+                if (flags & 0x20) p += 2;          // OCR_ES_ID
+                const dc = read(p);
+                const ds = dc.tag === 0x04 ? read(dc.at + 13) : null;
+                b = ds && ds.tag === 0x05 && ds.len >= 2 ? b.slice(ds.at, ds.at + ds.len) : null;
+            } catch (err) {
+                b = null;
+            }
+        }
+        // audioObjectType zero non esiste: e` una descrizione che non si sa leggere
+        if (b && b.length >= 2 && (b[0] >> 3) !== 0) {
+            return b;
+        }
+        const idx = Math.max(0, AAC_RATES.indexOf(sampleRate || AUDIO_RATE));
+        const ch = channels || AUDIO_CHANNELS;
+        return new Uint8Array([(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (ch << 3)]);
+    }
+    function withAacConfig(meta) {
+        const dc = meta && meta.decoderConfig;
+        if (!dc || !/^mp4a/.test(dc.codec || 'mp4a')) {
+            return meta;
+        }
+        return { ...meta, decoderConfig: {
+            codec: dc.codec, sampleRate: dc.sampleRate, numberOfChannels: dc.numberOfChannels,
+            description: aacSpecificConfig(dc.description, dc.sampleRate, dc.numberOfChannels),
+        } };
+    }
+
     async function pickAudioConfig(allowOpus) {
         if (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function') {
             return null;
@@ -373,7 +432,7 @@
                         firstAudioTs = chunk.timestamp;
                     }
                     try {
-                        muxer.addAudioChunk(chunk, meta, Math.max(0, chunk.timestamp - firstAudioTs));
+                        muxer.addAudioChunk(chunk, plan.audio.mux === 'aac' ? withAacConfig(meta) : meta, Math.max(0, chunk.timestamp - firstAudioTs));
                     } catch (err) {
                         j.error = j.error || err;
                     }
@@ -733,6 +792,8 @@
     });
 
     window.RecapExport = {
+        // esposta per le prove: vedi aacSpecificConfig
+        aacSpecificConfig,
         // dentro il gesto dell'utente: vedi in cima
         prime(music) {
             if (!music) {

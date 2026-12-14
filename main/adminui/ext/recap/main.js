@@ -57,7 +57,7 @@ const RECAP_SLIDES = [
 const RECAP_PROFILES = {
     giramondo: "Giramondo",
     di_casa_ai_nazionali: "Di casa ai nazionali",
-    presenza_fissa: "Presenza fissa",
+    presenza_fissa: "Ritmo costante",
     colonna_del_gruppo: "Colonna del gruppo",
     nuova_leva: "Nuova leva",
 };
@@ -132,9 +132,9 @@ function recapOnDetail(key, r) {
         case "profilo":
             return r.profile ? RECAP_PROFILES[r.profile.key] || r.profile.key : "";
         case "compagnia":
-            return r.company ? `${r.company.members} soci` : "";
+            return r.company ? `${r.company.members} soci agli stessi eventi` : "";
         case "organizza":
-            return r.organizer ? `${r.organizer.events} eventi, ${r.organizer.people} persone` : "";
+            return r.organizer ? `${r.organizer.events} eventi, ${r.organizer.people} timbri` : "";
         case "gruppo_locale":
             if (!r.local_group) {
                 return "";
@@ -1417,23 +1417,23 @@ function recapNumbers(r) {
         add("Profilo", "Valore", p.total ? `${p.value} su ${p.total}` : String(p.value));
     }
     if (r.company) {
-        add("Compagnia", "Soci in comune", String(r.company.members));
-        add("Compagnia", "Il più affollato", r.company.busiest_label ? `${quote(r.company.busiest_label)}, ${r.company.busiest_people} persone` : "");
+        add("Compagnia", "Soci agli stessi eventi", String(r.company.members));
+        add("Compagnia", "Il più timbrato", r.company.busiest_label ? `${quote(r.company.busiest_label)}, ${r.company.busiest_people} timbri` : "");
     }
     if (r.organizer) {
-        add("Organizza", "Eventi / persone", `${r.organizer.events} / ${r.organizer.people}`);
-        add("Organizza", "I più partecipati", (r.organizer.top || []).map((e) => `${quote(e.label)} ${e.people}`).join(", "));
+        add("Organizza", "Eventi / timbri raccolti", `${r.organizer.events} / ${r.organizer.people}`);
+        add("Organizza", "I più timbrati", (r.organizer.top || []).map((e) => `${quote(e.label)} ${e.people}`).join(", "));
     }
     if (r.local_group) {
         const lg = r.local_group;
         add("Gruppo locale", "Regione", recapRegion(lg.region));
-        add("Gruppo locale", "Eventi / c'era", `${lg.events} / ${lg.attended}`);
+        add("Gruppo locale", "Eventi / con il suo timbro", `${lg.events} / ${lg.attended}`);
         add("Gruppo locale", "Città", `${(lg.cities || []).length}: ${(lg.cities || []).map((c) => `${c.city} ${c.events}`).join(", ")}`);
-        add("Gruppo locale", "Tra i più presenti", lg.top_percent ? `${lg.top_percent}%` : (r.member?.hidden_from_leaderboard ? "no (nascosto dalla classifica)" : "no"));
+        add("Gruppo locale", "Tra chi ha più timbri", lg.top_percent ? `${lg.top_percent}%` : (r.member?.hidden_from_leaderboard ? "no (nascosto dalla classifica)" : "no"));
     }
     if (r.association) {
         const a = r.association;
-        add("Mensa Italia", "Eventi · timbri · presenze · regioni", `${a.events} · ${a.stamps} · ${a.attendances} · ${a.regions}`);
+        add("Mensa Italia", "Eventi · timbri diversi · timbri raccolti · regioni", `${a.events} · ${a.stamps} · ${a.attendances} · ${a.regions}`);
         add("Mensa Italia", "Regione più attiva", a.top_region || "");
     }
     if (r.next_event) {

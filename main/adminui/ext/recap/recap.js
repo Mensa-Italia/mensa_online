@@ -121,9 +121,9 @@
   // Numeri e righe vengono da recap.profile (Value, Total, Regions): niente ricalcoli.
   const PROFILI = {
     giramondo: { nome: 'Giramondo', icon: 'bussola', sigla: (p) => `${p.value} ${pl(p.value, 'REGIONE', 'REGIONI')}`, riga: (p) => `${p.value} ${pl(p.value, 'regione', 'regioni')} in un anno.`, elenco: (p) => p.regions },
-    di_casa_ai_nazionali: { nome: 'Di casa ai nazionali', icon: 'stella', sigla: (p) => `${p.value} ${pl(p.value, 'NAZIONALE', 'NAZIONALI')}`, riga: (p, d) => `${p.value} ${pl(p.value, 'evento nazionale', 'eventi nazionali')} nel ${d.year}.`, elenco: (p, d) => [...new Set(d.stamps.filter((s) => s.national && s.city).map((s) => s.city))] },
-    presenza_fissa: { nome: 'Presenza fissa', icon: 'calendario', sigla: (p) => `${p.value} ${pl(p.value, 'MESE', 'MESI')} SU 12`, riga: (p) => `${p.value} ${pl(p.value, 'mese', 'mesi')} su 12 con almeno un timbro.`, elenco: (p, d) => (d.months ? d.months.map((c, i) => (c ? MESI[i] : null)).filter(Boolean) : []) },
-    colonna_del_gruppo: { nome: 'Colonna del gruppo', icon: 'colonne', sigla: (p, d) => (d.member.region || 'IL TUO GRUPPO').toUpperCase(), riga: (p) => `${p.value} ${pl(p.value, 'evento', 'eventi')} su ${p.total} nella tua regione.`, elenco: () => [] },
+    di_casa_ai_nazionali: { nome: 'Di casa ai nazionali', icon: 'stella', sigla: (p) => `${p.value} ${pl(p.value, 'NAZIONALE', 'NAZIONALI')}`, riga: (p) => `${p.value} ${pl(p.value, 'timbro', 'timbri')} a eventi nazionali.`, elenco: (p, d) => [...new Set(d.stamps.filter((s) => s.national && s.city).map((s) => s.city))] },
+    presenza_fissa: { nome: 'Ritmo costante', icon: 'calendario', sigla: (p) => `${p.value} ${pl(p.value, 'MESE', 'MESI')} SU 12`, riga: (p) => `${p.value} ${pl(p.value, 'mese', 'mesi')} su 12 con almeno un timbro.`, elenco: (p, d) => (d.months ? d.months.map((c, i) => (c ? MESI[i] : null)).filter(Boolean) : []) },
+    colonna_del_gruppo: { nome: 'Colonna del gruppo', icon: 'colonne', sigla: (p, d) => (d.member.region || 'IL TUO GRUPPO').toUpperCase(), riga: (p) => `${p.value} ${pl(p.value, 'timbro', 'timbri')} su ${p.total} nella tua regione.`, elenco: () => [] },
     nuova_leva: { nome: 'Nuova leva', icon: 'germoglio', sigla: (p, d) => `RECAP ${d.year}`, riga: () => 'Il primo anno di timbri.', elenco: () => [] },
   };
   const INK_SCOPE = { black: 'locale', red: 'nazionale', gold: 'internazionale', blue: 'riconoscimento' };
@@ -1218,10 +1218,12 @@
     build(P, d, A) {
       A.add(eyebrow(P, 'IN COMPAGNIA'), { at: 0.2, dy: 20 });
       const N0 = d.company.members;
-      A.add(MX(P, 'Hai condiviso un evento con', { y: 306, s: 50 }), { type: 'mask', at: 0.3 });
+      // Si parla di timbri, non di presenze: timbrare non e` obbligatorio, quindi
+      // i timbri non dicono quanti soci c'erano davvero a un evento.
+      A.add(MX(P, N0 === 1 ? 'Ai tuoi stessi eventi ha timbrato' : 'Ai tuoi stessi eventi hanno timbrato', { y: 306, s: 50 }), { type: 'mask', at: 0.3 });
       let v = 0;
       A.add(DT(P, () => String(v), { y: 380, s: 300, num: true }), { type: 'rise', at: 0.62, dy: 60 });
-      A.add(MX(P, '', { y: 614, s: 84, f: 'b' }, () => pl(v, 'socio diverso.', 'soci diversi.')), { type: 'mask', at: 0.72 });
+      A.add(MX(P, '', { y: 614, s: 84, f: 'b' }, () => pl(v, 'altro socio.', 'altri soci.')), { type: 'mask', at: 0.72 });
       // un globo per socio: la trama del marchio diventa le persone.
       // 18 colonne come nel prototipo finche` i globi stanno nei 640 px sotto
       // il numero (216 soci); oltre, piu` colonne e globi piu` piccoli.
@@ -1255,7 +1257,7 @@
       P.push(fieldN);
       A.add(fieldN, { type: 'none' });
       A.on((lt) => { let count = 0; for (const o of globes) if (lt - o.at >= 0) count++; v = G ? Math.min(N0, Math.round(N0 * count / G)) : N0; });
-      if (d.company.busiest) A.add(TX(P, `Il più affollato: ${q(short(d.company.busiest.event, 70))}, eravate in <span class="b acc">${K}</span>.`, { y: 1496, s: 38, w: XW, wrap: true, lh: 1.3 }), { at: hotAt + 0.1, dy: 30 });
+      if (d.company.busiest) A.add(TX(P, `Il più timbrato: ${q(short(d.company.busiest.event, 70))}, <span class="b acc">${K}</span> ${pl(K, 'timbro', 'timbri')}.`, { y: 1496, s: 38, w: XW, wrap: true, lh: 1.3 }), { at: hotAt + 0.1, dy: 30 });
       return {};
     },
   });
@@ -1268,10 +1270,10 @@
       A.add(eyebrow(P, 'PER CHI ORGANIZZA'), { at: 0.2, dy: 20 });
       const ne = d.org.events, people = d.org.people;
       A.add(MX(P, `Hai organizzato <span class="b">${ne} ${pl(ne, 'evento', 'eventi')}</span>`, { y: 306, s: 56 }), { type: 'mask', at: 0.3 });
-      A.add(MX(P, 'e portato', { y: 380, s: 56 }), { type: 'mask', at: 0.4 });
+      A.add(MX(P, pl(ne, 'che ha raccolto', 'che hanno raccolto'), { y: 380, s: 56 }), { type: 'mask', at: 0.4 });
       // il contatore parte da 1; la riga si misura col numero vero ("254 persone.")
       let v = people;
-      const row = numRow(P, X0, 462, 320, 104, () => String(v), () => pl(v, 'persona.', 'persone.'));
+      const row = numRow(P, X0, 462, 320, 104, () => String(v), () => pl(v, 'timbro.', 'timbri.'));
       // "254 persone." non deve uscire dallo schermo: si stringe il numero
       while (row.measure() > XW && row.ns > 180) { row.ns -= 20; row.ls = Math.round(row.ns * 104 / 320); }
       A.add(row, { type: 'rise', at: 0.5, dy: 60 });
@@ -1320,7 +1322,7 @@
         v = globes.length ? Math.max(people > 0 ? 1 : 0, Math.round(people * c / globes.length)) : people;
       });
       // secondo tempo: l'evento più partecipato si accende e arriva la riga
-      if (d.org.best) A.add(TX(P, `Il più partecipato: <span class="b">${q(short(d.org.best.event, 70))}</span>.`, { y: Math.max(y + 10, 1440), s: 46, w: XW, wrap: true, lh: 1.3 }), { at: hotAt + 0.2, dy: 30 });
+      if (d.org.best) A.add(TX(P, `Il più timbrato: <span class="b">${q(short(d.org.best.event, 70))}</span>.`, { y: Math.max(y + 10, 1440), s: 46, w: XW, wrap: true, lh: 1.3 }), { at: hotAt + 0.2, dy: 30 });
       return {};
     },
   });
@@ -1460,9 +1462,9 @@
       });
       if (mine) {
         const yy = box.y + box.h + 40;
-        A.add(TX(P, `Tu c’eri a <span class="acc">${d.local.attended}</span>.`, { y: yy, s: 64, f: 'b' }), { at: mineAt + 0.1, dy: 30 });
+        A.add(TX(P, `Tu hai timbrato a <span class="acc">${d.local.attended}</span>.`, { y: yy, s: 64, f: 'b' }), { at: mineAt + 0.1, dy: 30 });
         // il gradino lo decide il calcolo (zero sotto i 3 timbri o per chi si e` nascosto)
-        if (d.local.tier > 0) A.add(pill(P, X0, yy + 104, `Sei tra il ${d.local.tier}% dei soci più presenti`), { at: mineAt + 0.9, dy: 24 });
+        if (d.local.tier > 0) A.add(pill(P, X0, yy + 104, `Sei tra il ${d.local.tier}% dei soci con più timbri`), { at: mineAt + 0.9, dy: 24 });
       }
       return {};
     },
@@ -1478,7 +1480,7 @@
       A.add(logo.el, { type: 'scaleIn', at: 0.75, dur: 0.8, from: 0.92, ease: E.outQuart }); // dopo che il passaggio l'ha scoperto tutto
       A.add(eyebrow(P, `IL ${YEAR} DI MENSA ITALIA`, 598), { at: 0.35, dy: 20 });
       const a = d.assoc;
-      const rows = [[a.events, 'eventi,'], [a.stamps, 'timbri,'], [a.attendances, 'presenze<br>registrate,'], [a.regions, 'regioni.']];
+      const rows = [[a.events, 'eventi,'], [a.stamps, 'timbri<br>diversi,'], [a.attendances, 'timbri<br>raccolti,'], [a.regions, 'regioni.']];
       rows.forEach(([val, l], i) => {
         const y = 662 + i * 212;
         const at = 0.55 + i * 0.22;
