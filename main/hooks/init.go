@@ -9,6 +9,7 @@ import (
 
 func Load(app core.App) {
 
+	app.OnRecordAfterUpdateSuccess("users").BindFunc(LogUserChart)
 	app.OnRecordAfterCreateSuccess("addons").BindFunc(GeneratePublicPrivateKeys)
 	app.OnRecordCreate("positions").BindFunc(PositionSetState)
 	app.OnRecordCreate("ex_keys").BindFunc(OnKeyCreated)

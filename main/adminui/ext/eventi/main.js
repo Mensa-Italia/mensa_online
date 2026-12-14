@@ -866,7 +866,7 @@ function stampsSection(d) {
             { className: "alert info m-t-sm" },
             t.p(
                 null,
-                `Classifiche e medaglie collegano ancora i timbri per nome: per loro questo evento ha ${evPlural(d.redemptions_by_name, "riscatto", "riscatti")}, `
+                `Classifiche, medaglie e view_stats_events collegano ancora i timbri per nome: per loro questo evento ha ${evPlural(d.redemptions_by_name, "riscatto", "riscatti")}, `
                     + `contro ${d.redemptions_total} dei timbri collegati.`
                     + (d.same_name_events.length ? " Il nome è condiviso con altri eventi (vedi in fondo)." : ""),
             ),

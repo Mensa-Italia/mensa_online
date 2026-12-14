@@ -20,8 +20,8 @@ import (
 //     (events_schedule_subscribers) e i pagamenti;
 //   - tickets acquistati dall'app esterna, con internal_ref_id "event:<id>"
 //     (api/cs/exapp/store_user_purchase.go);
-//   - per le statistiche ancora legate al nome (classifiche, medaglie):
-//     i riscatti contati per nome e i timbri omonimi
+//   - per le statistiche ancora legate al nome (view_stats_events,
+//     classifiche, medaglie): i riscatti contati per nome e i timbri omonimi
 //     non collegati, cosi` si vede se i numeri divergono.
 //
 // I codici segreti dei timbri (stamp_secret.code) non escono da qui: per
@@ -182,7 +182,7 @@ type eventDetail struct {
 	DistinctUsers    int               `json:"distinct_users"`
 
 	// RedemptionsByName: riscatti dei timbri con descrizione uguale al nome
-	// dell'evento, come li contano le classifiche e le medaglie.
+	// dell'evento, come li contano view_stats_events e le classifiche.
 	RedemptionsByName int `json:"redemptions_by_name"`
 	// UnlinkedStamps: timbri omonimi senza evento (da collegare in Timbri).
 	UnlinkedStamps []eventBrief `json:"unlinked_stamps"`
