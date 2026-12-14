@@ -76,7 +76,8 @@ func WrapCurrentHandler(e *core.RequestEvent) error {
 }
 
 // WrapHTMLHandler: la pagina del wrap riempita per il socio; 404 se quel
-// wrap adesso lui non lo vede.
+// wrap adesso lui non lo vede. Ogni pagina mandata conta come un'apertura in
+// wrap_opens (la rotta dei superuser, che passa da WriteWrapHTML, no).
 func WrapHTMLHandler(e *core.RequestEvent) error {
 	now := wrapNow()
 	rec, err := wrap.ForUser(e.App, e.Request.PathValue("id"), e.Auth.Id, now)
@@ -87,7 +88,15 @@ func WrapHTMLHandler(e *core.RequestEvent) error {
 		e.App.Logger().Error("wrap: lettura non riuscita", "err", err, "user", e.Auth.Id)
 		return e.InternalServerError("Wrap non disponibile.", nil)
 	}
-	return WriteWrapHTML(e, rec, e.Auth.Id, now)
+	if err := WriteWrapHTML(e, rec, e.Auth.Id, now); err != nil {
+		return err
+	}
+	// La pagina e` partita: il socio ha aperto il wrap. Se la riga non si
+	// scrive lo dice il log, ma il wrap l'ha gia` avuto.
+	if err := wrap.RecordOpen(e.App, rec.Id, e.Auth.Id, now); err != nil {
+		e.App.Logger().Error("wrap: apertura non registrata", "err", err, "wrap", rec.Id, "user", e.Auth.Id)
+	}
+	return nil
 }
 
 // WriteWrapHTML risponde con la pagina del wrap riempita per il socio

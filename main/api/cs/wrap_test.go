@@ -247,6 +247,12 @@ func TestWrapHTML(t *testing.T) {
 			Headers:         map[string]string{"Authorization": tokens["4002"]},
 			ExpectedStatus:  http.StatusNotFound,
 			ExpectedContent: []string{`"status":404`},
+			// una pagina negata non e` un'apertura
+			AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+				if opens, _ := app.FindAllRecords(wrap.OpensTable); len(opens) != 0 {
+					t.Errorf("aperture dopo un 404: %d", len(opens))
+				}
+			},
 		},
 		{
 			Name:            "bozza di un altro",
@@ -283,6 +289,15 @@ func TestWrapHTML(t *testing.T) {
 				}
 				if cc := res.Header.Get("Cache-Control"); cc != "no-store" {
 					t.Errorf("Cache-Control: %q", cc)
+				}
+				// la pagina mandata e` un'apertura: una riga per quel socio
+				opens, err := app.FindAllRecords(wrap.OpensTable)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(opens) != 1 || opens[0].GetString(wrap.OpensFieldWrap) != wrapOpen ||
+					opens[0].GetString(wrap.OpensFieldUser) != "4001" || opens[0].GetInt(wrap.OpensFieldCount) != 1 {
+					t.Errorf("aperture dopo la pagina: %d righe %v", len(opens), opens)
 				}
 			},
 		},
