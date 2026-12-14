@@ -132,6 +132,26 @@ func TestVisibleToPreviewUsers(t *testing.T) {
 	}
 }
 
+// L'account di sistema non ha un recap: non vede il wrap ne' in anteprima ne'
+// a finestra aperta, cosi` l'app non gli mostra una scheda che poi da` 404.
+func TestVisibleToWithoutRecap(t *testing.T) {
+	app := newApp(t)
+	newUser(t, app, "5366")
+	newUser(t, app, "4003")
+	now := mustTime(t, "2026-12-20T10:00:00Z")
+	open := newWrap(t, app, 2026, now.AddDate(0, 0, -1), now.AddDate(0, 0, 1), "5366")
+
+	if VisibleTo(open, "5366", now) {
+		t.Error("l'account di sistema non deve vedere il wrap")
+	}
+	if !VisibleTo(open, "4003", now) {
+		t.Error("gli altri soci, a finestra aperta, lo vedono")
+	}
+	if _, err := Current(app, "5366", now); !errors.Is(err, ErrNotAvailable) {
+		t.Errorf("Current per l'account di sistema: %v, atteso ErrNotAvailable", err)
+	}
+}
+
 func TestCurrentPicksMostRecentVisible(t *testing.T) {
 	app := newApp(t)
 	newUser(t, app, "4001")

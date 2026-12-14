@@ -11,6 +11,7 @@ import (
 	"github.com/pocketbase/pocketbase/tools/types"
 
 	"mensadb/tools/dbtools"
+	"mensadb/tools/recap"
 	"mensadb/tools/wrap"
 )
 
@@ -103,10 +104,16 @@ func notify(app core.App, w *core.Record) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("members_registry: %w", err)
 	}
+	sent := 0
 	for _, id := range ids {
+		// Chi non ha un recap (l'account di sistema) non riceve l'invito.
+		if !recap.HasRecap(id) {
+			continue
+		}
 		dbtools.SendPushNotificationToUser(app, message(id, w))
+		sent++
 	}
-	return len(ids), nil
+	return sent, nil
 }
 
 func message(userID string, w *core.Record) dbtools.PushNotification {

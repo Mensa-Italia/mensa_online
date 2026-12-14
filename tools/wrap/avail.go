@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"mensadb/tools/recap"
+
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -24,7 +26,13 @@ func InWindow(rec *core.Record, now time.Time) bool {
 
 // VisibleTo dice se il socio userID vede il wrap adesso: finestra aperta,
 // oppure socio tra i preview_users (che lo vedono sempre, per le prove).
+//
+// Chi non ha un recap (l'account di sistema) non lo vede mai: altrimenti
+// l'app mostrerebbe la scheda e la pagina risponderebbe "non trovato".
 func VisibleTo(rec *core.Record, userID string, now time.Time) bool {
+	if !recap.HasRecap(userID) {
+		return false
+	}
 	if userID != "" && slices.Contains(rec.GetStringSlice(FieldPreviewUsers), userID) {
 		return true
 	}

@@ -24,6 +24,13 @@ var ErrUserNotFound = errors.New("recap: socio non trovato")
 // in nessun conteggio e non ha un recap.
 const systemAccount = "5366"
 
+// HasRecap dice se per quell'id si puo` chiedere un recap: non per un id
+// vuoto ne' per l'account di sistema. Chi mostra o annuncia il recap lo
+// chiede prima, cosi` non propone una pagina che poi non c'e`.
+func HasRecap(userID string) bool {
+	return userID != "" && userID != systemAccount
+}
+
 // Build calcola il recap del socio userID per l'anno solare year.
 func Build(app core.App, userID string, year int) (*Recap, error) {
 	return build(app, userID, year, time.Now())
@@ -32,7 +39,7 @@ func Build(app core.App, userID string, year int) (*Recap, error) {
 // build e' Build con l'orologio passato da fuori: now decide solo il
 // prossimo evento.
 func build(app core.App, userID string, year int, now time.Time) (*Recap, error) {
-	if userID == "" || userID == systemAccount {
+	if !HasRecap(userID) {
 		return nil, ErrUserNotFound
 	}
 	w := yearWindow(year)
