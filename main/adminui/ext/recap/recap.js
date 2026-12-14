@@ -25,7 +25,20 @@
    - I timbri mostrano l'immagine vera; il timbro disegnato resta come ripiego.
    - Tutti e cinque i profili; griglia dei timbri che regge da 1 a 40 e oltre;
      sagoma del gruppo locale con le regioni accorpate; testi lunghi ristretti.
-   - Niente render video, niente musica. */
+   - Niente render video, niente musica.
+
+   Agganci per la pagina del wrap nell'app (tools/wrap/template/index.html),
+   tutti facoltativi: senza window.RECAP_OPTIONS il motore fa esattamente
+   quello che fa nella dashboard e nel video. RECAP_OPTIONS si legge a ogni
+   init() e a ogni seekTo(), quindi basta impostarlo prima di init():
+   - assets: { 'data/italy.json': url, 'img/logo_mensa_italia.svg': url,
+     'img/member2026_positivo.webp': url }, gli indirizzi veri dei file che
+     qui si chiamano con il percorso relativo (nel wrap ogni file ha un URL
+     suo e non c'e` un <base> comune);
+   - progress: false, niente barra di avanzamento sul canvas (la disegna la
+     pagina in HTML, cosi` non finisce nelle immagini condivise);
+   - buttons: false, niente pulsanti disegnati sulle slide finali ("Condividi
+     la card", "Apri l'evento"): nell'app i pulsanti veri sono della pagina. */
 (() => {
   'use strict';
   const W = 1080, H = 1920;
@@ -38,6 +51,10 @@
   const SAFE_TOP = 200, SAFE_BOTTOM = H - 260;
   let YEAR = 2026; // dal contratto, a ogni load()
   const X0 = 90, XW = 900;
+  /** Opzioni della pagina che ospita il motore (vedi sopra); {} se non ce ne sono. */
+  const OPT = () => window.RECAP_OPTIONS || {};
+  /** L'indirizzo di un file statico: quello dato dalla pagina, o il percorso relativo. */
+  const asset = (name) => (OPT().assets && OPT().assets[name]) || name;
 
   /* ---------- matematica ---------- */
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -1591,7 +1608,7 @@
       // la card entra già composta (logo, nome, dati, timbri): mai il logo da solo su fondo vuoto.
       // Secondo tempo: il timbro del profilo viene battuto sulla card.
       if (pst) A.on((lt) => stampTransform(pst, lt, stampAt, -12));
-      A.add(btnNode(P, 300, 1546, 480, 96, 'Condividi la card', { border: '#fff', color: '#fff', fs: 34 }), { at: 2.9, dy: 24 });
+      if (OPT().buttons !== false) A.add(btnNode(P, 300, 1546, 480, 96, 'Condividi la card', { border: '#fff', color: '#fff', fs: 34 }), { at: 2.9, dy: 24 });
       return { pulses: d.profile ? [{ t: stampAt + 0.05, x: cx + psx + ps / 2, y: top + psy + ps / 2, amp: 0.9 }] : [], clear: [[cx - 40, top - 40, cx + cw + 40, top + hh + 40]] };
     },
   });
@@ -1645,6 +1662,8 @@
         // monco, rimanda all'elenco degli eventi dell'app
         A.add(TX(P, 'Nella tua regione non ci sono ancora eventi in calendario: nell’app trovi tutti gli altri, anche quelli nazionali.', { y: 1180, s: 42, w: XW, wrap: true, lh: 1.3, c: C.lav }), { at: 1.4, dy: 40 });
       }
+      // senza pulsanti (wrap nell'app) niente pulsante e niente alone
+      if (OPT().buttons === false) return { clear: [[cxp - R - 20, cyp - R - 20, cxp + R + 20, cyp + R + 20]] };
       A.add(btnNode(P, 300, 1500, 480, 104, d.next ? 'Apri l’evento' : 'Guarda gli eventi', { bg: '#fff', color: C.brand, fs: 36 }), { at: 1.9, dy: 24 });
       const hb = bitmap(296, 1496, 784, 1608, (c) => button(c, 300, 1500, 480, 104, '', { border: C.accent }));
       const halo = N({ x: 300, y: 1500, w: 480, h: 104, paint: (ctx) => blit(ctx, hb) });
@@ -1832,17 +1851,17 @@
   const BY_KEY = Object.fromEntries(SLIDES.map((s) => [s.key, s]));
 
   async function loadGeo() {
-    const g = await loadJSON('data/italy.json');
+    const g = await loadJSON(asset('data/italy.json'));
     for (const r of g.regions) r.path = new Path2D(r.d);
     return g;
   }
   async function loadLogo() {
-    const r = await fetch('img/logo_mensa_italia.svg');
+    const r = await fetch(asset('img/logo_mensa_italia.svg'));
     if (!r.ok) throw new Error('img/logo_mensa_italia.svg: ' + r.status);
     return parseLogo(await r.text());
   }
   async function loadMember() {
-    const im = await loadImage('img/member2026_positivo.webp');
+    const im = await loadImage(asset('img/member2026_positivo.webp'));
     if (!im) throw new Error('img/member2026_positivo.webp non si carica');
     return im;
   }
@@ -1906,7 +1925,8 @@
     seekTo(0);
     return {
       total: t, skipped,
-      slides: slides.map((s, i) => ({ index: i, key: s.def.key, id: s.def.id, start: s.start, dur: s.dur })),
+      // tone e light servono alla pagina del wrap (fondo attorno al canvas, colore dei comandi)
+      slides: slides.map((s, i) => ({ index: i, key: s.def.key, id: s.def.id, start: s.start, dur: s.dur, tone: s.tone, light: s.light })),
     };
   }
 
@@ -2030,7 +2050,7 @@
       ctx.restore();
     }
     // barra di avanzamento a segmenti; sul fondo chiaro (pagina di carta) passa al blu del marchio
-    drawProgress(ctx, slides, i, t, light);
+    if (OPT().progress !== false) drawProgress(ctx, slides, i, t, light);
   }
 
   // per player.js e per chi registra il video

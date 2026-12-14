@@ -53,5 +53,8 @@ func Load(e *router.RouterGroup[*core.RequestEvent]) {
 	// Gruppo locale: i soci della sede in Excel (entrati, usciti, attivi),
 	// solo per gli admin della sede e i super.
 	e.GET("/local-office/{id}/members-export", LocalOfficeMembersExportHandler).Bind(apis.RequireAuth())
+
+	// Il wrap di fine anno nell'app: vedi wrap.go.
+	loadWrap(e)
 	webhook.Load(e.Group("/webhook"))
 }

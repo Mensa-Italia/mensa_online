@@ -22,6 +22,7 @@ import (
 	"mensadb/tools/memberchanges"
 	"mensadb/tools/search"
 	"mensadb/tools/stamps"
+	"mensadb/tools/wrap"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -129,6 +130,27 @@ func main() {
 			}
 			if filled > 0 || failed > 0 {
 				app.Logger().Info("[stamps] backfill colore", "riempiti", filled, "non_riusciti", failed)
+			}
+		}(e.App)
+
+		// La riga iniziale del wrap del 2026 (tools/wrap), con pagina e file
+		// del modello e senza date: invisibile finche' un amministratore non
+		// mette start ed end. In background, perche' salva file nello storage
+		// (S3 in produzione); se non riesce lo dice il log e ci riprova al
+		// prossimo avvio. Se c'e' gia' non fa niente.
+		go func(app core.App) {
+			defer func() {
+				if r := recover(); r != nil {
+					app.Logger().Error("[wrap] riga iniziale in panic", "panic", r)
+				}
+			}()
+			created, err := wrap.EnsureInitial(app)
+			if err != nil {
+				app.Logger().Error("[wrap] riga iniziale non creata", "err", err)
+				return
+			}
+			if created {
+				app.Logger().Info("[wrap] creata la riga iniziale", "year", wrap.InitialYear)
 			}
 		}(e.App)
 

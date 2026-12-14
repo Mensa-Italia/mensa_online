@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="only light">
+<title>{{wrap:title}}</title>
+<!--
+  Wrap: il recap di fine anno di Mensa Italia, a tutto schermo nella vista web
+  dell'app (WKWebView / Android WebView). La pagina sta nella tabella wraps
+  (campo html): il server riempie le maniglie a ogni richiesta e allega i
+  file nominati dalle maniglie asset (contratto: §2 maniglie, §5 ponte con
+  l'app). Nei commenti non si scrivono maniglie intere: il server le
+  sostituirebbe anche qui.
+
+  Il motore e` quello della pagina Recap della dashboard
+  (main/adminui/ext/recap/recap.js e stamps.js): disegna il recap su un
+  canvas 1080x1920 con seekTo(t). Qui sopra c'e` solo il contorno: il tempo
+  che scorre, la musica, i tocchi, i comandi, la condivisione. Gli URL dei
+  file arrivano come attributi (data-*, src): un attributo e` giusto sia se
+  il server li passa cosi` come sono sia se li scappa per l'HTML.
+-->
+<style>
+  :root {
+    --brand: #184295;   /* blu del marchio */
+    --bg: #2949A5;      /* blu di fondo del brand book */
+    --accent: #70D1F2;  /* azzurro d'accento */
+    --lav: #93A3D1;     /* lavanda */
+    --ink: #fff;        /* colore dei comandi: blu sulla slide chiara */
+    /* margini sicuri dati dall'app (MensaWrap.setInsets); quelli del
+       sistema arrivano da env() e vale il piu` grande dei due */
+    --app-top: 0px; --app-right: 0px; --app-bottom: 0px; --app-left: 0px;
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--app-top));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--app-right));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--app-bottom));
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--app-left));
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none;
+    background: var(--bg); color: #fff;
+    font-family: 'GothamMedium', -apple-system, system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: none; -webkit-text-size-adjust: 100%;
+  }
+  body.light { --ink: var(--brand); }
+  /* il fondo attorno al canvas continua il colore della slide */
+  body { transition: background-color 0.35s linear; }
+
+  /* misura dei margini del sistema: env() letto via padding */
+  #probe { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+
+  #view { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #tap { position: absolute; inset: 0; z-index: 1; cursor: pointer; }
+
+  /* comandi in alto: barrette e pulsanti, sopra il canvas e fuori dalle immagini condivise */
+  #chrome { position: absolute; z-index: 5; left: 0; top: 0; pointer-events: none; transition: opacity 0.2s; }
+  body.held #chrome, body.held #end { opacity: 0; }
+  #bars { display: flex; gap: 4px; height: 3px; margin: 10px 10px 0; }
+  #bars > div { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
+  body.light #bars > div { background: rgba(24, 66, 149, 0.2); }
+  #bars > div > i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: 0 0; transform: scaleX(0); }
+  #tools { display: flex; justify-content: flex-end; gap: 2px; padding: 4px 4px 0; }
+  .icon {
+    pointer-events: auto; touch-action: manipulation;
+    width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent;
+    color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    filter: drop-shadow(0 1px 2px rgba(5, 18, 60, 0.35));
+  }
+  body.light .icon { filter: none; }
+  .icon svg { width: 24px; height: 24px; display: block; }
+  .icon:focus-visible, .big:focus-visible, #veil:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #mute .off, #mute.muted .on { display: none; }
+  #mute.muted .off { display: block; }
+
+  /* fine: Condividi e Rivedi, nella fascia libera sotto la card */
+  #end { position: absolute; z-index: 2; display: flex; gap: 12px; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; }
+  #end.on { opacity: 1; visibility: visible; transition: opacity 0.3s, visibility 0s; }
+  .big {
+    touch-action: manipulation; cursor: pointer; flex: 1 1 0; max-width: 200px; min-height: 52px; padding: 0 18px;
+    border-radius: 999px; font: 17px/1 'GothamBlack', -apple-system, system-ui, sans-serif; letter-spacing: 0.01em;
+    display: flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap;
+  }
+  .big svg { width: 20px; height: 20px; flex: none; }
+  #share-card, #open { background: #fff; color: var(--brand); border: 0; box-shadow: 0 10px 26px rgba(3, 12, 45, 0.35); }
+  #open[hidden], #share-card[hidden] { display: none; }
+  /* sull'invito "Guarda gli eventi" non sta a meta` riga: uno sopra l'altro */
+  #end.col { flex-direction: column; align-items: center; }
+  #end.col .big { flex: none; width: 100%; max-width: 300px; }
+  #replay { background: transparent; color: #fff; border: 2px solid rgba(255, 255, 255, 0.85); }
+
+  /* "Tocca per iniziare": quando la vista web non lascia partire la musica da sola.
+     Sta sotto i comandi: la X chiude anche da qui */
+  #veil {
+    position: absolute; inset: 0; z-index: 4; border: 0; width: 100%; color: #fff; cursor: pointer;
+    background: rgba(11, 34, 87, 0.68); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    font: 18px/1.2 'GothamBlack', -apple-system, system-ui, sans-serif; letter-spacing: 0.02em; touch-action: manipulation;
+  }
+  #veil[hidden] { display: none; }
+  #veil .play { width: 84px; height: 84px; border-radius: 50%; background: #fff; color: var(--brand); display: flex; align-items: center; justify-content: center; box-shadow: 0 12px 30px rgba(3, 12, 45, 0.4); }
+  #veil .play svg { width: 36px; height: 36px; margin-left: 5px; }
+
+  #toast {
+    position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px);
+    bottom: calc(var(--safe-bottom) + 24px); padding: 12px 18px; border-radius: 12px;
+    background: rgba(11, 34, 87, 0.92); color: #fff; font: 15px/1.3 'GothamMedium', -apple-system, system-ui, sans-serif; text-align: center;
+    opacity: 0; transition: opacity 0.2s; pointer-events: none;
+  }
+  #toast.on { opacity: 1; }
+
+  /* la pagina non parte (motore o dati mancanti): il messaggio resta anche fuori dall'app */
+  #fail { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; padding: 32px; text-align: center; font: 17px/1.4 'GothamMedium', -apple-system, system-ui, sans-serif; background: var(--bg); }
+  #fail[hidden] { display: none; }
+
+  /* chi ha chiesto meno movimento: le animazioni del motore restano (sono il
+     contenuto), quelle della pagina no */
+  @media (prefers-reduced-motion: reduce) {
+    body, #chrome, #end, #end.on, #toast { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="probe" aria-hidden="true"></div>
+
+<!-- i file del recap: URL dati dal server con le maniglie asset -->
+<div id="assets" hidden
+     data-italy="{{wrap:asset.italy.json}}"
+     data-logo="{{wrap:asset.logo_mensa_italia.svg}}"
+     data-member="{{wrap:asset.member2026_positivo.webp}}"
+     data-font-black="{{wrap:asset.GothamBlack.ttf}}"
+     data-font-medium="{{wrap:asset.GothamMedium.ttf}}"
+     data-year="{{wrap:year}}"></div>
+<script type="application/json" id="wrap-data">{{wrap:data}}</script>
+<script type="application/json" id="wrap-images">{{wrap:images}}</script>
+<audio id="music" preload="auto" playsinline src="{{wrap:asset.musica_recap.mp3}}"></audio>
+
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="tap" role="img" aria-label="Il tuo anno in Mensa Italia. Tocca a destra per andare avanti, a sinistra per tornare indietro, tieni premuto per fermare."></div>
+
+<div id="chrome">
+  <div id="bars" aria-hidden="true"></div>
+  <div id="tools">
+    <button type="button" class="icon" id="share-slide" aria-label="Condividi questa slide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12"/></svg>
+    </button>
+    <button type="button" class="icon" id="mute" aria-label="Disattiva l'audio" aria-pressed="false">
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="m16 9.5 5 5"/><path d="m21 9.5-5 5"/></svg>
+    </button>
+    <button type="button" class="icon" id="close" aria-label="Chiudi">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="end">
+  <button type="button" class="big" id="share-card" aria-label="Condividi la card">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12"/></svg>
+    Condividi
+  </button>
+  <!-- solo sull'invito (chi non ha timbri), e solo nell'app: apre l'evento o l'elenco -->
+  <button type="button" class="big" id="open" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
+    <span class="txt"></span>
+  </button>
+  <button type="button" class="big" id="replay" aria-label="Rivedi dall'inizio">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v4.5H8"/></svg>
+    Rivedi
+  </button>
+</div>
+
+<button type="button" id="veil" hidden aria-label="Tocca per iniziare">
+  <span class="play"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg></span>
+  <span>Tocca per iniziare</span>
+</button>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="fail" hidden role="alert"></div>
+
+<script>
+  // Prima del motore: senza #stage recap.js tiene il suo canvas fuori dalla
+  // pagina (lo mostra la copia #view, qui sotto). Le opzioni (vedi l'inizio
+  // di recap.js) danno al motore gli URL veri dei file e gli tolgono barra
+  // di avanzamento e pulsanti disegnati: qui li fa la pagina in HTML.
+  (() => {
+    const a = document.getElementById('assets').dataset;
+    window.RECAP_OPTIONS = {
+      assets: { 'data/italy.json': a.italy, 'img/logo_mensa_italia.svg': a.logo, 'img/member2026_positivo.webp': a.member },
+      progress: false,
+      buttons: false,
+    };
+  })();
+</script>
+<script src="{{wrap:asset.stamps.js}}"></script>
+<script src="{{wrap:asset.recap.js}}"></script>
+<script>
+(() => {
+  'use strict';
+  const W = 1080, H = 1920;
+  const $ = (id) => document.getElementById(id);
+  const body = document.body, view = $('view'), vctx = view.getContext('2d');
+  const audio = $('music'), barsEl = $('bars'), chrome = $('chrome'), endEl = $('end');
+  const veil = $('veil'), toastEl = $('toast');
+
+  /* ---------- ponte con l'app (contratto §5) ---------- */
+  function wrapPost(msg) {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mensaWrap) {
+      window.webkit.messageHandlers.mensaWrap.postMessage(msg); // iOS: oggetto
+      return true;
+    }
+    if (window.MensaWrapAndroid && window.MensaWrapAndroid.postMessage) {
+      window.MensaWrapAndroid.postMessage(JSON.stringify(msg)); // Android: stringa JSON
+      return true;
+    }
+    return false; // browser normale: chi chiama fa il suo ripiego
+  }
+  const inApp = () => !!((window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mensaWrap) || (window.MensaWrapAndroid && window.MensaWrapAndroid.postMessage));
+
+  /* ---------- stato ---------- */
+  let slides = [], total = 0, t = 0, year = 2026;
+  let started = false;   // il tempo ha cominciato a scorrere almeno una volta
+  let ended = false;     // fermo sull'ultimo fotogramma
+  let held = false;      // dito tenuto premuto
+  let appPaused = false; // MensaWrap.pause(): app dietro, foglio di condivisione aperto
+  let hidden = document.hidden;
+  let capturing = false; // si sta facendo l'immagine da condividere
+  let waitingTap = false; // velo "tocca per iniziare"
+  let last = null, dirty = true;
+  const running = () => started && !ended && !held && !appPaused && !hidden && !capturing && !waitingTap;
+
+  /* ---------- margini sicuri ---------- */
+  const appInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+  function insets() {
+    const cs = getComputedStyle($('probe'));
+    const e = (k) => parseFloat(cs['padding' + k]) || 0;
+    return {
+      top: Math.max(e('Top'), appInsets.top), right: Math.max(e('Right'), appInsets.right),
+      bottom: Math.max(e('Bottom'), appInsets.bottom), left: Math.max(e('Left'), appInsets.left),
+    };
+  }
+
+  /* ---------- disposizione e copia nitida del canvas ----------
+     Il canvas del motore e` 1080x1920 qualunque sia lo schermo. Sullo
+     schermo se ne mostra una copia ai pixel veri (devicePixelRatio): sopra
+     i 1080 px si ingrandisce e basta; sotto si riduce a passi di meta`, come
+     il lettore della dashboard (player.js), perche' una riduzione forte in
+     un passo solo spezza le lettere piccole. */
+  let box = { x: 0, y: 0, w: 0, h: 0 }, chain = [];
+  function layout() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (vw < 2 || vh < 2) return;
+    const ins = insets();
+    const aw = Math.max(1, vw - ins.left - ins.right), ah = Math.max(1, vh - ins.top - ins.bottom);
+    const s = Math.min(aw / W, ah / H);
+    box = { w: W * s, h: H * s };
+    box.x = ins.left + (aw - box.w) / 2;
+    box.y = ins.top + (ah - box.h) / 2;
+    Object.assign(view.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(box.w * dpr)), h = Math.max(1, Math.round(box.h * dpr));
+    if (view.width !== w || view.height !== h) {
+      view.width = w; view.height = h;
+      chain = [];
+      for (let cw = 540, ch = 960; cw >= w && cw >= 2; cw = Math.round(cw / 2), ch = Math.round(ch / 2)) {
+        const cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        chain.push({ cv, x: cv.getContext('2d') });
+      }
+    }
+    // barrette e pulsanti sulla larghezza del canvas, sotto il margine alto
+    Object.assign(chrome.style, { left: box.x + 'px', width: box.w + 'px', top: ins.top + 'px' });
+    // I pulsanti finali stanno nello spazio libero tra il contenuto
+    // dell'ultima slide (la card finisce entro y 1486 di 1920, il riquadro
+    // dell'evento dell'invito entro 1452) e il margine sicuro in basso, al
+    // centro di quello spazio: su uno schermo alto scendono, su uno basso
+    // restano attaccati al contenuto ma mai sopra.
+    const bh = endEl.offsetHeight || 52;
+    const contentBottom = box.y + box.h * (1500 / H) + 12;
+    const floor = vh - ins.bottom - 16 - bh;
+    const top = Math.max(contentBottom, Math.min(floor, (contentBottom + floor) / 2));
+    const pad = Math.max(16, box.w * 0.08);
+    Object.assign(endEl.style, { left: box.x + pad + 'px', width: box.w - 2 * pad + 'px', top: top + 'px' });
+    dirty = true;
+  }
+  function present() {
+    if (!view.width || !window.RecapEngine) return;
+    let src = RecapEngine.canvas;
+    for (const c of chain) { c.x.drawImage(src, 0, 0, c.cv.width, c.cv.height); src = c.cv; }
+    vctx.imageSmoothingEnabled = true;
+    vctx.imageSmoothingQuality = 'high';
+    vctx.drawImage(src, 0, 0, view.width, view.height);
+  }
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', () => setTimeout(layout, 150));
+
+  /* ---------- tempo e slide ---------- */
+  const curIndex = () => { const i = slides.findIndex((s) => t >= s.start && t < s.start + s.dur); return i < 0 ? slides.length - 1 : i; };
+  // da quando, sull'ultima slide, si mostrano Condividi e Rivedi (la card e`
+  // entrata, il timbro e` battuto o sta per esserlo)
+  const END_ACTIONS_AT = 2.4;
+  let shownIndex = -1;
+  function seek(x) {
+    t = Math.max(0, Math.min(total - 0.001, x));
+    RecapEngine.seekTo(t);
+    dirty = true;
+  }
+  function paintChrome() {
+    const i = curIndex();
+    const bars = barsEl.children;
+    for (let j = 0; j < bars.length; j++) {
+      const s = slides[j];
+      const f = j < i ? 1 : j > i ? 0 : Math.max(0, Math.min(1, (t - s.start) / s.dur));
+      bars[j].firstChild.style.transform = `scaleX(${ended && j === i ? 1 : +f.toFixed(4)})`;
+    }
+    if (i !== shownIndex) {
+      shownIndex = i;
+      const s = slides[i];
+      body.style.backgroundColor = s && s.tone ? s.tone : '';
+      body.classList.toggle('light', !!(s && s.light));
+    }
+    const lastS = slides[slides.length - 1];
+    const showEnd = !!lastS && i === slides.length - 1 && (ended || t - lastS.start >= END_ACTIONS_AT);
+    if (showEnd !== endEl.classList.contains('on')) endEl.classList.toggle('on', showEnd);
+  }
+  function go(x) {
+    if (!slides.length) return;
+    ended = false;
+    seek(x);
+    paintChrome();
+    syncAudio(true);
+  }
+  function goEnd() {
+    if (!slides.length) return;
+    seek(total - 0.001);
+    ended = true;
+    paintChrome();
+    fadeOutMusic();
+  }
+  function next() {
+    const i = curIndex();
+    if (ended) return; // alla fine si resta: Rivedi riparte
+    if (i + 1 < slides.length) go(slides[i + 1].start); else goEnd();
+  }
+  function prev() {
+    const i = curIndex();
+    if (ended || t - slides[i].start > 0.8 || i === 0) go(slides[i].start); else go(slides[i - 1].start);
+  }
+  function replay() {
+    started = true;
+    go(0);
+  }
+
+  function frame(now) {
+    if (last !== null && running()) {
+      t += Math.min(0.1, (now - last) / 1000);
+      if (t >= total - 0.001) goEnd();
+      else { RecapEngine.seekTo(t); dirty = true; }
+      paintChrome();
+      driftCheck(now);
+    }
+    last = now;
+    if (dirty) { dirty = false; present(); }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- musica ----------
+     Un <audio> solo, che segue il tempo del recap: parte e si ferma con lui,
+     salta dove salta lui, e se si allontana di piu` di 0,3 s lo si rimette a
+     posto. Alla fine sfuma in 1,8 s (come il video della dashboard) e si
+     ferma. Su iOS il volume di un <audio> non si puo` cambiare: li` alla fine
+     si ferma dopo lo stesso tempo, senza sfumare. */
+  const BASE_VOL = 0.7; // circa -3 dB, come il video della dashboard
+  const FADE = 1.8;
+  let audioOk = !!audio.getAttribute('src');
+  let volumeWorks = false, fadeRaf = 0, fadeTimer = 0, lastDrift = 0;
+  try { audio.volume = 0.5; volumeWorks = Math.abs(audio.volume - 0.5) < 0.01; audio.volume = BASE_VOL; } catch { /* volume fisso */ }
+  audio.addEventListener('error', () => { audioOk = false; $('mute').hidden = true; });
+  if (!audioOk) $('mute').hidden = true;
+
+  function stopFade() {
+    cancelAnimationFrame(fadeRaf); clearTimeout(fadeTimer); fadeRaf = 0; fadeTimer = 0;
+    if (volumeWorks) audio.volume = BASE_VOL;
+  }
+  function fadeOutMusic() {
+    stopFade();
+    if (!audioOk || audio.paused) return;
+    if (!volumeWorks) { fadeTimer = setTimeout(() => { fadeTimer = 0; audio.pause(); }, FADE * 1000); return; }
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / (FADE * 1000));
+      audio.volume = BASE_VOL * (1 - k);
+      if (k < 1 && !appPaused && !hidden) fadeRaf = requestAnimationFrame(step);
+      else { fadeRaf = 0; audio.pause(); audio.volume = BASE_VOL; }
+    };
+    fadeRaf = requestAnimationFrame(step);
+  }
+  const fading = () => !!(fadeRaf || fadeTimer);
+  /** Mette la musica d'accordo con lo stato. moved: il tempo e` saltato. */
+  function syncAudio(moved) {
+    if (!audioOk) return;
+    const want = running() && t < (audio.duration || Infinity);
+    if (want) {
+      stopFade();
+      if (moved || audio.paused) setAudioTime(t);
+      if (audio.paused) audio.play().catch(() => { /* rifiutata fuori da un gesto: resta muta, il recap va avanti */ });
+    } else if (!audio.paused && !(ended && fading() && !appPaused && !hidden)) {
+      stopFade();
+      audio.pause();
+    }
+  }
+  function setAudioTime(x) {
+    try { audio.currentTime = x; } catch { /* metadati non ancora arrivati: ci pensa driftCheck */ }
+  }
+  function driftCheck(now) {
+    if (!audioOk || audio.paused || now - lastDrift < 500) return;
+    lastDrift = now;
+    if (audio.readyState >= 2 && Math.abs(audio.currentTime - t) > 0.3) setAudioTime(t);
+  }
+
+  /** Avvio: prova a far partire la musica; se la vista web vuole un gesto, velo. */
+  async function start() {
+    if (!audioOk) { started = true; return; }
+    setAudioTime(0);
+    let res;
+    try {
+      // play() puo` restare in attesa finche' i dati non arrivano: dopo 1,2 s
+      // si parte comunque e la musica raggiunge il recap appena puo`
+      res = await Promise.race([audio.play().then(() => 'ok'), new Promise((r) => setTimeout(() => r('wait'), 1200))]);
+    } catch (err) {
+      res = err && err.name === 'NotAllowedError' ? 'gesture' : 'broken';
+    }
+    if (res === 'gesture') {
+      // sotto il velo la prima slide gia` composta, non il primo fotogramma
+      // del passaggio d'apertura (quasi vuoto); al tocco si riparte da 0
+      waitingTap = true;
+      RecapEngine.seekTo(coverTime(0));
+      dirty = true;
+      veil.hidden = false;
+      veil.focus({ preventScroll: true });
+      return;
+    }
+    if (res === 'broken') { audioOk = false; $('mute').hidden = true; }
+    started = true;
+    syncAudio(true);
+  }
+  veil.addEventListener('click', () => {
+    waitingTap = false;
+    veil.hidden = true;
+    started = true;
+    seek(0);
+    // dentro il gesto: la musica adesso puo` partire
+    if (audioOk) { setAudioTime(t); audio.play().catch(() => {}); }
+    syncAudio(false);
+  });
+
+  $('mute').addEventListener('click', () => {
+    audio.muted = !audio.muted;
+    const m = $('mute');
+    m.classList.toggle('muted', audio.muted);
+    m.setAttribute('aria-pressed', String(audio.muted));
+    m.setAttribute('aria-label', audio.muted ? "Attiva l'audio" : "Disattiva l'audio");
+    // il tocco e` un gesto: se la musica era stata rifiutata, ora parte
+    syncAudio(false);
+  });
+
+  /* ---------- tocchi ----------
+     Tocco nei due terzi a destra: avanti; nel terzo sinistro: indietro.
+     Tenere premuto (oltre 200 ms): pausa finche' si tiene, comandi nascosti. */
+  const tap = $('tap');
+  let holdTimer = 0, downAt = 0, downId = null;
+  tap.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || downId !== null) return;
+    downId = e.pointerId; downAt = performance.now();
+    holdTimer = setTimeout(() => { held = true; body.classList.add('held'); syncAudio(false); }, 200);
+  });
+  function release(e, cancel) {
+    if (e.pointerId !== downId) return;
+    downId = null;
+    clearTimeout(holdTimer);
+    if (held) { held = false; body.classList.remove('held'); last = null; syncAudio(false); return; }
+    if (cancel || performance.now() - downAt > 600 || !slides.length || waitingTap) return;
+    (e.clientX < window.innerWidth / 3 ? prev : next)();
+  }
+  tap.addEventListener('pointerup', (e) => release(e, false));
+  tap.addEventListener('pointercancel', (e) => release(e, true));
+  // niente menu al tocco lungo, niente zoom con due dita (Safari), niente doppio tocco
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('dblclick', (e) => e.preventDefault());
+  document.addEventListener('selectstart', (e) => e.preventDefault());
+  // da tastiera (prove nel browser)
+  window.addEventListener('keydown', (e) => {
+    if (!slides.length || waitingTap) return;
+    if (e.key === 'ArrowRight') next();
+    else if (e.key === 'ArrowLeft') prev();
+    else return;
+    e.preventDefault();
+  });
+
+  $('close').addEventListener('click', () => {
+    audio.pause();
+    if (!wrapPost({ type: 'close' })) history.length > 1 ? history.back() : toast('Chiudi la pagina per uscire');
+  });
+  $('replay').addEventListener('click', replay);
+  // contratto §5: open chiude il wrap e porta all'evento (o all'elenco) nell'app
+  let openMsg = null;
+  $('open').addEventListener('click', () => { if (openMsg && wrapPost(openMsg)) audio.pause(); });
+  $('share-card').addEventListener('click', () => share('card'));
+  $('share-slide').addEventListener('click', () => share('slide'));
+
+  document.addEventListener('visibilitychange', () => { hidden = document.hidden; last = null; syncAudio(false); });
+
+  /* ---------- condivisione ----------
+     L'immagine e` il canvas 1080x1920 del motore, portato all'istante "da
+     copertina" della slide: tutto entrato, niente passaggi in corso. Barrette
+     e pulsanti sono HTML sopra la copia, quindi nell'immagine non ci sono. */
+  const COVER_BEFORE_END = 0.45; // prima della fine: il passaggio alla successiva parte 0,15 s prima
+  function coverTime(i) {
+    const s = slides[i];
+    if (i === slides.length - 1) return total - 0.001; // la card finale, ferma
+    return s.start + Math.max(s.dur * 0.6, s.dur - COVER_BEFORE_END);
+  }
+  function toBlob(cv) {
+    return new Promise((res, rej) => {
+      try {
+        if (cv.toBlob) cv.toBlob((b) => (b ? res(b) : rej(new Error('toBlob vuoto'))), 'image/png');
+        else res(dataURLBlob(cv.toDataURL('image/png')));
+      } catch (err) { rej(err); }
+    });
+  }
+  function dataURLBlob(u) {
+    const bin = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: 'image/png' });
+  }
+  const blobBase64 = (b) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => { const s = String(r.result); res(s.slice(s.indexOf(',') + 1)); };
+    r.onerror = () => rej(r.error || new Error('lettura non riuscita'));
+    r.readAsDataURL(b);
+  });
+  async function share(kind) {
+    if (capturing || !slides.length) return;
+    capturing = true;
+    syncAudio(false);
+    const idx = kind === 'card' ? slides.length - 1 : curIndex();
+    const filename = `mensa-wrap-${year}-${kind === 'card' ? 'card' : 'slide-' + (idx + 1)}.png`;
+    const text = `Il mio ${year} in Mensa Italia`;
+    let blob = null;
+    try {
+      // copia sincrona del fotogramma di copertina, poi il motore torna dov'era
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      RecapEngine.seekTo(coverTime(idx));
+      cv.getContext('2d').drawImage(RecapEngine.canvas, 0, 0);
+      RecapEngine.seekTo(t);
+      dirty = true;
+      blob = await toBlob(cv);
+    } catch (err) {
+      RecapEngine.seekTo(t);
+      dirty = true;
+      blob = null;
+    }
+    try {
+      if (!blob) { toast('Non riesco a creare l’immagine'); return; }
+      if (inApp()) {
+        wrapPost({ type: 'share', kind, mime: 'image/png', filename, data: await blobBase64(blob), text });
+        return;
+      }
+      // browser normale: foglio di condivisione se c'e`, altrimenti si scarica
+      const file = typeof File === 'function' ? new File([blob], filename, { type: 'image/png' }) : null;
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text }); } catch { /* annullata */ }
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (err) {
+      toast('Non riesco a creare l’immagine');
+    } finally {
+      capturing = false;
+      last = null;
+      syncAudio(false);
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2600);
+  }
+
+  /* ---------- app -> pagina (contratto §5) ---------- */
+  window.MensaWrap = {
+    setInsets(top, right, bottom, left) {
+      const n = (v) => Math.max(0, +v || 0);
+      Object.assign(appInsets, { top: n(top), right: n(right), bottom: n(bottom), left: n(left) });
+      const st = document.documentElement.style;
+      st.setProperty('--app-top', appInsets.top + 'px');
+      st.setProperty('--app-right', appInsets.right + 'px');
+      st.setProperty('--app-bottom', appInsets.bottom + 'px');
+      st.setProperty('--app-left', appInsets.left + 'px');
+      layout();
+    },
+    pause() { appPaused = true; syncAudio(false); },
+    resume() { appPaused = false; last = null; syncAudio(false); },
+  };
+
+  /* ---------- avvio ---------- */
+  function fail(message) {
+    const f = $('fail');
+    f.textContent = 'Il tuo wrap non si apre. Riprova tra poco.';
+    f.hidden = false;
+    wrapPost({ type: 'error', message });
+  }
+  function readJSON(id) {
+    const s = $(id).textContent.trim();
+    return s ? JSON.parse(s) : null;
+  }
+  async function loadFont(family, url) {
+    if (!url || typeof FontFace !== 'function') return;
+    const f = new FontFace(family, `url("${url.replace(/["\\]/g, '\\$&')}")`, { display: 'block' });
+    document.fonts.add(await f.load());
+  }
+  // la musica intanto si scarica: si aspetta al massimo 2,5 s che sia pronta
+  // (iOS non la scarica prima di play(): li` si va avanti e basta)
+  const audioReady = () => !audioOk || audio.readyState >= 3 ? Promise.resolve() : new Promise((r) => {
+    const done = () => { audio.removeEventListener('canplaythrough', done); audio.removeEventListener('error', done); r(); };
+    audio.addEventListener('canplaythrough', done);
+    audio.addEventListener('error', done);
+    setTimeout(done, 2500);
+  });
+
+  async function boot() {
+    let recap, images;
+    try {
+      recap = readJSON('wrap-data');
+      if (!recap || typeof recap !== 'object') throw new Error('dati vuoti');
+    } catch (err) {
+      fail('dati del wrap non leggibili: ' + (err && err.message ? err.message : String(err)));
+      return;
+    }
+    try { images = readJSON('wrap-images') || {}; } catch { images = {}; }
+    if (!window.RecapEngine || !window.Stamps) { fail('motore del wrap non caricato'); return; }
+    year = +recap.year || +$('assets').dataset.year || year;
+    layout();
+    let res;
+    try {
+      const a = $('assets').dataset;
+      await Promise.all([loadFont('GothamBlack', a.fontBlack), loadFont('GothamMedium', a.fontMedium)]);
+      [res] = await Promise.all([RecapEngine.init(recap, images), audioReady()]);
+    } catch (err) {
+      fail('il motore del wrap non parte: ' + (err && err.message ? err.message : String(err)));
+      return;
+    }
+    if (!res || !res.slides || !res.slides.length) { fail('il wrap non ha slide'); return; }
+    slides = res.slides; total = res.total; t = 0;
+    // fine con l'invito (nessun timbro): al posto di Condividi l'evento
+    // vicino, come lo mostra il motore (serve anche l'orario), o l'elenco.
+    // Fuori dall'app non c'e` dove aprirlo: resta solo Rivedi.
+    if (slides[slides.length - 1].key === 'invito') {
+      const ne = recap.next_event;
+      const one = !!(ne && ne.id && ne.when_start);
+      openMsg = one ? { type: 'open', kind: 'event', id: String(ne.id) } : { type: 'open', kind: 'events' };
+      const b = $('open');
+      b.querySelector('.txt').textContent = one ? 'Apri l’evento' : 'Guarda gli eventi';
+      b.setAttribute('aria-label', one ? 'Apri l’evento nell’app' : 'Guarda gli eventi nell’app');
+      b.hidden = !inApp();
+      $('share-card').hidden = true;
+      endEl.classList.toggle('col', !b.hidden);
+    }
+    barsEl.replaceChildren(...slides.map(() => { const d = document.createElement('div'); d.appendChild(document.createElement('i')); return d; }));
+    seek(0);
+    paintChrome();
+    layout();
+    present();
+    dirty = false;
+    requestAnimationFrame(frame);
+    // la prima slide e` sullo schermo: l'app toglie il suo caricamento
+    requestAnimationFrame(() => { wrapPost({ type: 'ready' }); start(); });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

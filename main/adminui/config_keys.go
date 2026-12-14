@@ -143,6 +143,16 @@ var configRegistry = []configKey{
 		ConfirmOn:   "Accendila solo dopo aver caricato su Tolgee le chiavi push_notification.birthday: altrimenti i soci ricevono il nome della chiave al posto del testo.",
 		Usages:      []string{"main/crons/birthdaynotify/run.go"},
 	},
+	{
+		Key:         "notify_wrap",
+		Label:       "Notifica del wrap",
+		Description: "Notifica \"il tuo wrap è pronto\" ai soci attivi con l'account nell'app (notify_general non spento), una volta sola per wrap, appena si apre la sua finestra. Se è spenta all'inizio della finestra e la si accende dopo, parte allora.",
+		Kind:        configKindBool,
+		Group:       "notifiche",
+		DefaultNote: "Assente = spenta.",
+		ConfirmOn:   "Accendila solo dopo aver caricato su Tolgee le chiavi push_notification.wrap.title e push_notification.wrap.body: la notifica parte subito per ogni wrap con la finestra aperta, a tutti i soci, e non si ripete.",
+		Usages:      []string{"main/crons/wrapnotify/run.go"},
+	},
 
 	// --- classifiche -------------------------------------------------
 	{

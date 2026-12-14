@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mensadb/tools/memberchanges"
+	"mensadb/tools/wrap"
 )
 
 // Catalogo dei componenti. I CronID sono gli id di main/crons/crontasks.go
@@ -29,6 +30,7 @@ const (
 	sysCronLbSnapshot    = "Leaderboard snapshot"
 	sysCronFortnightly   = "Leaderboard fortnightly notify"
 	sysCronBirthday      = "Birthday wishes notify"
+	sysCronWrap          = "Wrap available notify"
 	sysCronSearchRec     = "Search index reconciliation"
 	sysCronSearchBackf   = "Search index backfill (manual)"
 	sysCronPodcast       = "Podcast sync"
@@ -162,6 +164,17 @@ func (c *sysChecker) groups() []*sysGroup {
 				Fail:   []string{"[CRON] birthday wishes notify"},
 				Switch: "notify_birthdays",
 				Extra:  sysBirthdayExtra,
+			}),
+			c.fromLogs(sysLogSpec{
+				Key:    "wrap",
+				Title:  "Notifica del wrap",
+				About:  "Ogni minuto: per ogni wrap con la finestra aperta e non ancora annunciato manda una volta sola la notifica ai soci attivi con l'app (notify_general non spento). La data dell'invio è in wraps.notified, scritta prima di cominciare.",
+				CronID: sysCronWrap,
+				OK:     []string{"[CRON] wrapnotify"},
+				Fail:   []string{"[CRON] wrap notify"},
+				Sparse: true,
+				Switch: "notify_wrap",
+				Extra:  sysWrapExtra,
 			}),
 		),
 
@@ -455,6 +468,42 @@ func sysBirthdayExtra(c *sysChecker, comp *sysComponent, _ time.Duration) {
 	yesterday := c.now.In(rome).AddDate(0, 0, -1).Format("2006-01-02")
 	if v < yesterday {
 		comp.raise(sysStWarn, "L'ultimo giorno fatto è "+v+", prima di ieri: il cron delle 9 non ha completato.")
+	}
+}
+
+// sysWrapExtra: il wrap piu' recente con la sua finestra e lo stato della
+// notifica.
+func sysWrapExtra(c *sysChecker, comp *sysComponent, _ time.Duration) {
+	if _, err := c.app.FindCollectionByNameOrId(wrap.Table); err != nil {
+		comp.fact("Wrap", "tabella wraps assente")
+		return
+	}
+	recs, err := c.app.FindRecordsByFilter(wrap.Table, "", "-year,-start", 1, 0)
+	if err != nil {
+		c.problem("wraps: " + err.Error())
+		return
+	}
+	if len(recs) == 0 {
+		comp.fact("Wrap", "nessuno")
+		return
+	}
+	r := recs[0]
+	comp.fact("Wrap più recente", fmt.Sprintf("%d, %s", r.GetInt(wrap.FieldYear), r.GetString(wrap.FieldTitle)))
+	start, end := r.GetDateTime(wrap.FieldStart), r.GetDateTime(wrap.FieldEnd)
+	switch {
+	case start.IsZero() || end.IsZero():
+		comp.fact("Finestra", "senza date: lo vedono solo i preview_users")
+	default:
+		comp.fact("Finestra", sysDtString(start.Time())+" → "+sysDtString(end.Time()))
+	}
+	if n := r.GetDateTime(wrap.FieldNotified); n.IsZero() {
+		comp.fact("Notifica", "non ancora partita")
+	} else {
+		comp.fact("Notifica", "partita "+sysAgo(c.now, n.Time()))
+	}
+	if comp.Status != sysStOff && wrap.InWindow(r, c.now) && r.GetDateTime(wrap.FieldNotified).IsZero() &&
+		c.now.Sub(start.Time()) > 10*time.Minute {
+		comp.raise(sysStWarn, "La finestra è aperta da più di dieci minuti e la notifica non è partita.")
 	}
 }
 

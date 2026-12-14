@@ -11,6 +11,7 @@ import (
 	"mensadb/main/crons/eventslobackfill"
 	"mensadb/main/crons/quidnotify"
 	"mensadb/main/crons/searchrec"
+	"mensadb/main/crons/wrapnotify"
 	"mensadb/tolgee"
 	"mensadb/tools/dbtools"
 	"mensadb/tools/env"
@@ -208,6 +209,16 @@ func CronTasks(app core.App) {
 	app.Cron().MustAdd("Birthday wishes notify", "0 9 * * *", func() {
 		if _, err := birthdaynotify.Run(app, time.Now()); err != nil {
 			app.Logger().Error("[CRON] birthday wishes notify", "err", err)
+		}
+	})
+
+	// La notifica "il tuo wrap e` pronto": ogni minuto, cosi` parte appena
+	// si apre la finestra del wrap (o appena si accende l'interruttore), una
+	// volta sola per wrap (wraps.notified). Spenta finche` la config
+	// notify_wrap non vale "true".
+	app.Cron().MustAdd("Wrap available notify", "* * * * *", func() {
+		if _, err := wrapnotify.Run(app, time.Now()); err != nil {
+			app.Logger().Error("[CRON] wrap notify", "err", err)
 		}
 	})
 
