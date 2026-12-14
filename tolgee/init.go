@@ -51,21 +51,31 @@ func GetLanguages(app core.App) error {
 	return nil
 }
 
+// resolveLanguage trova tra le lingue caricate quella di lang: il tag
+// cosi` com'e` ("en"), altrimenti la sola lingua di un tag con regione. I
+// dispositivi lo mandano in due forme, "en_US" (iOS) e "en-US" (Android): la
+// seconda prima non veniva riconosciuta e la push arrivava nella lingua base.
+func resolveLanguage(lang string) (string, bool) {
+	lang = strings.TrimSpace(lang)
+	if len(lang) < 2 {
+		return "", false
+	}
+	if _, ok := translations[lang]; ok {
+		return lang, true
+	}
+	if i := strings.IndexAny(lang, "_-"); i > 0 {
+		if _, ok := translations[lang[:i]]; ok {
+			return lang[:i], true
+		}
+	}
+	return "", false
+}
+
 func GetTranslation(key string, lang string, namedArgs ...map[string]string) string {
 	existinglangauge := baseLanguage
 
-	// check if the language exists
-	if len(strings.TrimSpace(lang)) > 1 {
-		if _, ok := translations[lang]; ok {
-			existinglangauge = lang
-		} else {
-			if len(strings.Split(lang, "_")) > 1 {
-				lang = strings.Split(lang, "_")[0]
-				if _, ok := translations[lang]; ok {
-					existinglangauge = lang
-				}
-			}
-		}
+	if found, ok := resolveLanguage(lang); ok {
+		existinglangauge = found
 	}
 
 	if _, ok := translations[existinglangauge].Tranlsations[key]; ok {
@@ -85,18 +95,8 @@ func GetTranslation(key string, lang string, namedArgs ...map[string]string) str
 func getTranslationInternal(key string, lang string, namedArgs ...map[string]string) string {
 	existinglangauge := baseLanguage
 
-	// check if the language exists
-	if len(strings.TrimSpace(lang)) > 1 {
-		if _, ok := translations[lang]; ok {
-			existinglangauge = lang
-		} else {
-			if len(strings.Split(lang, "_")) > 1 {
-				lang = strings.Split(lang, "_")[0]
-				if _, ok := translations[lang]; ok {
-					existinglangauge = lang
-				}
-			}
-		}
+	if found, ok := resolveLanguage(lang); ok {
+		existinglangauge = found
 	}
 
 	if _, ok := translations[existinglangauge].Tranlsations[key]; ok {
