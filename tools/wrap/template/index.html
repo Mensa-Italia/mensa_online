@@ -352,11 +352,11 @@
 
   function frame(now) {
     if (last !== null && running()) {
-      t += Math.min(0.1, (now - last) / 1000);
+      t += Math.min(MAX_STEP, (now - last) / 1000) * pace;
       if (t >= total - 0.001) goEnd();
       else { RecapEngine.seekTo(t); dirty = true; }
       paintChrome();
-      driftCheck(now);
+      follow(now);
     }
     last = now;
     if (dirty) { dirty = false; present(); }
@@ -364,15 +364,39 @@
   }
 
   /* ---------- musica ----------
-     Un <audio> solo, che segue il tempo del recap: parte e si ferma con lui,
-     salta dove salta lui, e se si allontana di piu` di 0,3 s lo si rimette a
-     posto. Alla fine sfuma in 1,8 s (come il video della dashboard) e si
-     ferma. Su iOS il volume di un <audio> non si puo` cambiare: li` alla fine
-     si ferma dopo lo stesso tempo, senza sfumare. */
+     Un <audio> solo, che parte e si ferma con il recap e salta dove salta
+     lui. Tra un salto e l'altro la musica non si tocca: e` il recap che la
+     segue, allungando o accorciando il passo di poco (PULL) finche' sono
+     insieme. Spostare un <audio> che suona costa: su iOS ogni spostamento e`
+     un buco di qualche decimo di secondo, e la musica riparte in ritardo di
+     altrettanto. Rimetterla a posto a ogni scarto, come si faceva prima,
+     la` non arriva mai: riparte gia` in ritardo, la si sposta di nuovo, e
+     singhiozza. Quindi:
+     - la si sposta solo quando il tempo salta (un tocco, Rivedi) o quando lo
+       scarto e` troppo per recuperarlo con il passo (HARD), e mai due volte
+       di fila a meno di RESEEK_MIN (che raddoppia finche' non torna insieme);
+     - quando la si sposta la si manda un po' piu` avanti, di quanto ci ha
+       messo a ripartire le volte prima (seekLag, misurato), cosi` riparte
+       gia` insieme al recap;
+     - se e` gia` li` (ripresa dopo una pausa, avvio) non la si sposta affatto.
+     Alla fine sfuma in 1,8 s (come il video della dashboard) e si ferma. Su
+     iOS il volume di un <audio> non si puo` cambiare: li` alla fine si ferma
+     dopo lo stesso tempo, senza sfumare. */
   const BASE_VOL = 0.7; // circa -3 dB, come il video della dashboard
   const FADE = 1.8;
+  const MAX_STEP = 0.25; // un fotogramma lento salta avanti, non resta indietro rispetto alla musica
+  const SOFT = 0.04;     // sotto: sono insieme
+  const NEAR = 0.12;     // la musica e` gia` li`: niente spostamento
+  const HARD = 0.75;     // oltre: il passo non basta, si sposta la musica
+  const PULL = 0.1;      // di quanto il recap allunga o accorcia il passo per seguirla
+  const MAX_LAG = 1.5;   // un ritardo piu` lungo non e` lo spostamento, e` la rete: non si impara
+  const RESEEK_MIN = 3000, RESEEK_MAX = 12000;
   let audioOk = !!audio.getAttribute('src');
-  let volumeWorks = false, fadeRaf = 0, fadeTimer = 0, lastDrift = 0;
+  let volumeWorks = false, fadeRaf = 0, fadeTimer = 0;
+  let pace = 1;          // passo del recap rispetto all'orologio
+  let seekLag = 0;       // quanto ci mette la musica a ripartire dopo uno spostamento
+  let settle = null;     // spostamento in corso: { x, comp, target, at }
+  let lastReseek = 0, reseekGap = RESEEK_MIN;
   try { audio.volume = 0.5; volumeWorks = Math.abs(audio.volume - 0.5) < 0.01; audio.volume = BASE_VOL; } catch { /* volume fisso */ }
   audio.addEventListener('error', () => { audioOk = false; $('mute').hidden = true; });
   if (!audioOk) $('mute').hidden = true;
@@ -401,26 +425,52 @@
     const want = running() && t < (audio.duration || Infinity);
     if (want) {
       stopFade();
-      if (moved || audio.paused) setAudioTime(t);
+      if (moved || audio.paused) moveAudio(t);
       if (audio.paused) audio.play().catch(() => { /* rifiutata fuori da un gesto: resta muta, il recap va avanti */ });
-    } else if (!audio.paused && !(ended && fading() && !appPaused && !hidden)) {
-      stopFade();
-      audio.pause();
+    } else {
+      // fermi: il passo torna normale e uno spostamento a meta` non si misura
+      pace = 1; settle = null;
+      if (!audio.paused && !(ended && fading() && !appPaused && !hidden)) { stopFade(); audio.pause(); }
     }
   }
-  function setAudioTime(x) {
-    try { audio.currentTime = x; } catch { /* metadati non ancora arrivati: ci pensa driftCheck */ }
+  /** Porta la musica al tempo x del recap, se non c'e` gia` o non ci sta gia` andando. */
+  function moveAudio(x) {
+    pace = 1;
+    if (settle ? Math.abs(settle.x - x) < NEAR : Math.abs(audio.currentTime - x) < NEAR) return;
+    const end = audio.duration || Infinity;
+    const target = Math.max(0, Math.min(x + seekLag, end - 0.05));
+    try { audio.currentTime = target; } catch { /* metadati non ancora arrivati: ci pensa follow */ return; }
+    settle = { x, comp: target - x, target, at: performance.now() };
   }
-  function driftCheck(now) {
-    if (!audioOk || audio.paused || now - lastDrift < 500) return;
-    lastDrift = now;
-    if (audio.readyState >= 2 && Math.abs(audio.currentTime - t) > 0.3) setAudioTime(t);
+  /** A ogni fotogramma: il recap segue la musica che suona. */
+  function follow(now) {
+    pace = 1;
+    if (!audioOk || audio.paused || audio.seeking || audio.readyState < 3) return;
+    const at = audio.currentTime;
+    if (settle) {
+      // ferma sul punto d'arrivo: non e` ancora ripartita
+      if (at < settle.target + 0.05 && now - settle.at < 5000) return;
+      const lag = Math.max(0, settle.comp - (at - t)); // quanto ci ha messo davvero
+      if (at >= settle.target + 0.05 && lag <= MAX_LAG) seekLag = seekLag ? (seekLag + lag) / 2 : lag;
+      settle = null;
+    }
+    const err = at - t; // > 0: la musica e` avanti
+    const off = Math.abs(err);
+    if (off < SOFT) { reseekGap = RESEEK_MIN; return; }
+    if (off > HARD) {
+      if (now - lastReseek > reseekGap) {
+        lastReseek = now;
+        reseekGap = Math.min(RESEEK_MAX, reseekGap * 2);
+        moveAudio(t);
+      }
+      return;
+    }
+    pace = 1 + Math.max(-PULL, Math.min(PULL, err * 0.5));
   }
 
   /** Avvio: prova a far partire la musica; se la vista web vuole un gesto, velo. */
   async function start() {
     if (!audioOk) { started = true; return; }
-    setAudioTime(0);
     let res;
     try {
       // play() puo` restare in attesa finche' i dati non arrivano: dopo 1,2 s
@@ -449,7 +499,7 @@
     started = true;
     seek(0);
     // dentro il gesto: la musica adesso puo` partire
-    if (audioOk) { setAudioTime(t); audio.play().catch(() => {}); }
+    if (audioOk) { moveAudio(t); audio.play().catch(() => {}); }
     syncAudio(false);
   });
 
